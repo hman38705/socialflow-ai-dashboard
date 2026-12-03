@@ -102,7 +102,7 @@
     "autoprefixer": "^10.5.4",
     "axe-core": "^4.14.0",
     "concurrently": "^10.0.6",
-    "electron": "^44.5.1",
+    "electron": "^45.5.0",
     "electron-builder": "^26.8.1",
     "fake-indexeddb": "^6.2.5",
     "husky": "^8.0.0",
