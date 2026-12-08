@@ -6,10 +6,15 @@
     "description": "REST API for the SocialFlow AI Dashboard — social media scheduling, analytics, AI content tools, billing, and more."
   },
   "servers": [
-    { "url": "/api/v1", "description": "Current stable version" },
-    { "url": "/api",    "description": "Legacy alias (deprecated)" }
+    {
+      "url": "/api/v1",
+      "description": "Current stable version"
+    },
+    {
+      "url": "/api",
+      "description": "Legacy alias (deprecated)"
+    }
   ],
-  "security": [{ "bearerAuth": [] }],
   "components": {
     "securitySchemes": {
       "bearerAuth": {
@@ -22,760 +27,297 @@
       "Error": {
         "type": "object",
         "properties": {
-          "error":   { "type": "string" },
-          "message": { "type": "string" }
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
         }
       },
       "AuthTokens": {
         "type": "object",
-        "required": ["accessToken", "refreshToken"],
         "properties": {
-          "accessToken":  { "type": "string" },
-          "refreshToken": { "type": "string" }
-        }
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken"
+        ]
       },
       "Credentials": {
         "type": "object",
-        "required": ["email", "password"],
         "properties": {
-          "email":    { "type": "string", "format": "email" },
-          "password": { "type": "string", "minLength": 8 }
-        }
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
       },
       "RefreshTokenRequest": {
         "type": "object",
-        "required": ["refreshToken"],
         "properties": {
-          "refreshToken": { "type": "string" }
-        }
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
       },
       "ChangePasswordRequest": {
         "type": "object",
-        "required": ["currentPassword", "newPassword"],
         "properties": {
-          "currentPassword": { "type": "string" },
-          "newPassword":     { "type": "string", "minLength": 8 }
-        }
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
       },
       "Post": {
         "type": "object",
         "properties": {
-          "id":             { "type": "string", "format": "uuid" },
-          "content":        { "type": "string" },
-          "platform":       { "type": "string", "enum": ["twitter","linkedin","instagram","tiktok","facebook","youtube"] },
-          "organizationId": { "type": "string", "format": "uuid" },
-          "scheduledAt":    { "type": "string", "format": "date-time", "nullable": true },
-          "createdAt":      { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "twitter",
+              "linkedin",
+              "instagram",
+              "tiktok",
+              "facebook",
+              "youtube"
+            ]
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "Organization": {
         "type": "object",
         "properties": {
-          "id":        { "type": "string", "format": "uuid" },
-          "name":      { "type": "string" },
-          "createdAt": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "WebhookSubscription": {
         "type": "object",
         "properties": {
-          "id":        { "type": "string", "format": "uuid" },
-          "url":       { "type": "string", "format": "uri" },
-          "events":    { "type": "array", "items": { "type": "string" } },
-          "isActive":  { "type": "boolean" },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "updatedAt": { "type": "string", "format": "date-time" }
-        }
-      },
-      "WebhookDelivery": {
-        "type": "object",
-        "properties": {
-          "id":            { "type": "string", "format": "uuid" },
-          "eventType":     { "type": "string" },
-          "status":        { "type": "string", "enum": ["pending","success","failed"] },
-          "attempts":      { "type": "integer" },
-          "responseStatus":{ "type": "integer", "nullable": true },
-          "errorMessage":  { "type": "string",  "nullable": true },
-          "createdAt":     { "type": "string", "format": "date-time" },
-          "nextRetryAt":   { "type": "string", "format": "date-time", "nullable": true }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "VideoJob": {
         "type": "object",
         "properties": {
-          "jobId":      { "type": "string" },
-          "status":     { "type": "string", "enum": ["pending","processing","completed","failed","cancelled"] },
-          "progress":   { "type": "number", "minimum": 0, "maximum": 100 },
-          "outputPath": { "type": "string", "nullable": true },
-          "error":      { "type": "string", "nullable": true }
+          "jobId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "progress": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "outputPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
         }
       },
       "Subscription": {
         "type": "object",
         "properties": {
-          "id":      { "type": "string" },
-          "userId":  { "type": "string" },
-          "plan":    { "type": "string" },
-          "credits": { "type": "number" },
-          "status":  { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "credits": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          }
         }
       },
       "PagedResponse": {
         "type": "object",
         "properties": {
-          "data":  { "type": "array", "items": {} },
-          "total": { "type": "integer" },
-          "page":  { "type": "integer" },
-          "limit": { "type": "integer" },
-          "pages": { "type": "integer" }
+          "data": {
+            "type": "array",
+            "items": {}
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "pages": {
+            "type": "integer"
+          }
         }
       }
     }
   },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
   "paths": {
-    "/auth/register": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Register a new user",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } }
-        },
-        "responses": {
-          "201": { "description": "User created — returns JWT tokens", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthTokens" } } } },
-          "400": { "description": "Validation error" },
-          "409": { "description": "Email already in use" }
-        }
-      }
-    },
-    "/auth/login": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Authenticate and obtain JWT tokens",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } }
-        },
-        "responses": {
-          "200": { "description": "Successful login", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthTokens" } } } },
-          "400": { "description": "Validation error" },
-          "401": { "description": "Invalid credentials" }
-        }
-      }
-    },
-    "/auth/refresh": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Refresh access token using a refresh token",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RefreshTokenRequest" } } }
-        },
-        "responses": {
-          "200": { "description": "New token pair issued", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthTokens" } } } },
-          "401": { "description": "Invalid or expired refresh token" }
-        }
-      }
-    },
-    "/auth/logout": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Revoke a refresh token",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RefreshTokenRequest" } } }
-        },
-        "responses": {
-          "204": { "description": "Token revoked" },
-          "400": { "description": "Validation error" }
-        }
-      }
-    },
-    "/auth/change-password": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Change the authenticated user's password",
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChangePasswordRequest" } } }
-        },
-        "responses": {
-          "200": { "description": "Password changed successfully" },
-          "400": { "description": "Validation error or wrong current password" },
-          "401": { "description": "Unauthorized" }
-        }
-      }
-    },
-    "/ai/analyze-image": {
-      "post": {
-        "tags": ["AI"],
-        "summary": "Generate a social media caption from an image using AI",
-        "description": "Accepts a base64-encoded image or public URL and returns an AI-generated caption. Deducts ai:generate credits.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["imageData"],
-                "properties": {
-                  "imageData": { "type": "string", "description": "Base64-encoded image data or a public image URL" },
-                  "mimeType":  { "type": "string", "default": "image/jpeg" },
-                  "context":   { "type": "string", "description": "Optional prompt context to guide caption style/topic" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "AI-generated caption", "content": { "application/json": { "schema": { "type": "object", "properties": { "caption": { "type": "string" } } } } } },
-          "400": { "description": "imageData is required" },
-          "401": { "description": "Unauthorized" },
-          "402": { "description": "Insufficient credits" },
-          "422": { "description": "AI processing error" }
-        }
-      }
-    },
-    "/analytics": {
+    "/admin/jobs/queues": {
       "get": {
-        "tags": ["Analytics"],
-        "summary": "Get aggregated analytics",
-        "parameters": [
-          { "in": "query", "name": "platform", "schema": { "type": "string", "enum": ["twitter","linkedin","instagram","tiktok"] } },
-          { "in": "query", "name": "from", "schema": { "type": "integer" }, "description": "Start of date range (Unix ms)" },
-          { "in": "query", "name": "to",   "schema": { "type": "integer" }, "description": "End of date range (Unix ms)" }
+        "tags": [
+          "Admin"
         ],
-        "responses": {
-          "200": { "description": "Analytics filters acknowledged" },
-          "400": { "description": "Invalid query parameters" }
-        }
-      }
-    },
-    "/billing/provision": {
-      "post": {
-        "tags": ["Billing"],
-        "summary": "Provision a Stripe customer and free subscription for the authenticated user",
-        "responses": {
-          "201": { "description": "Subscription provisioned", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Subscription" } } } },
-          "404": { "description": "User not found" },
-          "502": { "description": "Stripe error" }
-        }
-      }
-    },
-    "/billing/subscription": {
-      "get": {
-        "tags": ["Billing"],
-        "summary": "Get the current user's subscription and credit balance",
-        "responses": {
-          "200": { "description": "Subscription details", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Subscription" } } } },
-          "404": { "description": "No subscription found" }
-        }
-      }
-    },
-    "/billing/credits": {
-      "get": {
-        "tags": ["Billing"],
-        "summary": "Get the current user's credit log",
-        "responses": {
-          "200": { "description": "Credit log entries" }
-        }
-      }
-    },
-    "/billing/checkout": {
-      "post": {
-        "tags": ["Billing"],
-        "summary": "Create a Stripe Checkout session for upgrading to a paid plan",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["priceId","successUrl","cancelUrl"],
-                "properties": {
-                  "priceId":    { "type": "string" },
-                  "successUrl": { "type": "string", "format": "uri" },
-                  "cancelUrl":  { "type": "string", "format": "uri" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Checkout session URL", "content": { "application/json": { "schema": { "type": "object", "properties": { "url": { "type": "string", "format": "uri" } } } } } },
-          "502": { "description": "Stripe error" }
-        }
-      }
-    },
-    "/billing/portal": {
-      "post": {
-        "tags": ["Billing"],
-        "summary": "Create a Stripe Customer Portal session",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["returnUrl"],
-                "properties": { "returnUrl": { "type": "string", "format": "uri" } }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Portal session URL", "content": { "application/json": { "schema": { "type": "object", "properties": { "url": { "type": "string", "format": "uri" } } } } } },
-          "502": { "description": "Stripe error" }
-        }
-      }
-    },
-    "/billing/webhook": {
-      "post": {
-        "tags": ["Billing"],
-        "summary": "Stripe webhook receiver (raw body, HMAC-verified)",
-        "security": [],
-        "parameters": [
-          { "in": "header", "name": "stripe-signature", "required": true, "schema": { "type": "string" } }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } }
-        },
-        "responses": {
-          "200": { "description": "Event received" },
-          "400": { "description": "Missing signature or invalid payload" }
-        }
-      }
-    },
-    "/webhooks": {
-      "get": {
-        "tags": ["Webhooks"],
-        "summary": "List all webhook subscriptions for the authenticated user",
-        "responses": {
-          "200": { "description": "Array of webhook subscriptions", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookSubscription" } } } } },
-          "401": { "description": "Unauthorized" }
-        }
-      },
-      "post": {
-        "tags": ["Webhooks"],
-        "summary": "Create a new webhook subscription",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["url","secret","events"],
-                "properties": {
-                  "url":    { "type": "string", "format": "uri" },
-                  "secret": { "type": "string", "minLength": 16 },
-                  "events": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Webhook created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebhookSubscription" } } } },
-          "400": { "description": "Validation error" },
-          "401": { "description": "Unauthorized" }
-        }
-      }
-    },
-    "/webhooks/{id}": {
-      "get": {
-        "tags": ["Webhooks"],
-        "summary": "Get a webhook subscription by ID",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "responses": {
-          "200": { "description": "Webhook subscription", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebhookSubscription" } } } },
-          "404": { "description": "Not found" }
-        }
-      },
-      "patch": {
-        "tags": ["Webhooks"],
-        "summary": "Update a webhook subscription",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "url":      { "type": "string", "format": "uri" },
-                  "secret":   { "type": "string", "minLength": 16 },
-                  "events":   { "type": "array", "items": { "type": "string" } },
-                  "isActive": { "type": "boolean" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Updated webhook" },
-          "404": { "description": "Not found" }
-        }
-      },
-      "delete": {
-        "tags": ["Webhooks"],
-        "summary": "Delete a webhook subscription",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "responses": {
-          "204": { "description": "Deleted" },
-          "404": { "description": "Not found" }
-        }
-      }
-    },
-    "/webhooks/{id}/test": {
-      "post": {
-        "tags": ["Webhooks"],
-        "summary": "Send a test event to a webhook",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["eventType"],
-                "properties": { "eventType": { "type": "string" } }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Test delivery result" },
-          "404": { "description": "Not found" }
-        }
-      }
-    },
-    "/webhooks/{id}/deliveries": {
-      "get": {
-        "tags": ["Webhooks"],
-        "summary": "List delivery attempts for a webhook",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "responses": {
-          "200": { "description": "Array of delivery records", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookDelivery" } } } } },
-          "404": { "description": "Not found" }
-        }
-      }
-    },
-    "/webhooks/{id}/deliveries/{deliveryId}/replay": {
-      "post": {
-        "tags": ["Webhooks"],
-        "summary": "Replay a specific webhook delivery",
-        "parameters": [
-          { "in": "path", "name": "id",         "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "deliveryId", "required": true, "schema": { "type": "string", "format": "uuid" } }
-        ],
-        "responses": {
-          "200": { "description": "Replay result" },
-          "404": { "description": "Not found" }
-        }
-      }
-    },
-    "/video/transcode": {
-      "post": {
-        "tags": ["Video"],
-        "summary": "Create a video transcoding job",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["inputPath"],
-                "properties": {
-                  "inputPath": { "type": "string" },
-                  "options":   { "type": "object" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Job created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VideoJob" } } } },
-          "400": { "description": "Validation error" }
-        }
-      }
-    },
-    "/video/jobs/{jobId}": {
-      "get": {
-        "tags": ["Video"],
-        "summary": "Get video transcoding job status",
-        "parameters": [{ "in": "path", "name": "jobId", "required": true, "schema": { "type": "string" } }],
-        "responses": {
-          "200": { "description": "Job status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VideoJob" } } } },
-          "404": { "description": "Job not found" }
-        }
-      }
-    },
-    "/tts/jobs": {
-      "post": {
-        "tags": ["TTS"],
-        "summary": "Create a text-to-speech job",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["segments"],
-                "properties": {
-                  "segments": { "type": "array", "items": { "type": "object" } },
-                  "provider": { "type": "string", "enum": ["elevenlabs","google"] }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "TTS job created" },
-          "400": { "description": "Validation error" }
-        }
-      },
-      "get": {
-        "tags": ["TTS"],
-        "summary": "List all TTS jobs",
-        "responses": {
-          "200": { "description": "Array of TTS jobs" }
-        }
-      }
-    },
-    "/tts/jobs/{jobId}": {
-      "get": {
-        "tags": ["TTS"],
-        "summary": "Get TTS job status",
-        "parameters": [{ "in": "path", "name": "jobId", "required": true, "schema": { "type": "string" } }],
-        "responses": {
-          "200": { "description": "TTS job" },
-          "404": { "description": "Not found" }
-        }
-      },
-      "delete": {
-        "tags": ["TTS"],
-        "summary": "Cancel a TTS job",
-        "parameters": [{ "in": "path", "name": "jobId", "required": true, "schema": { "type": "string" } }],
-        "responses": {
-          "200": { "description": "Job cancelled" },
-          "404": { "description": "Not found" }
-        }
-      }
-    },
-    "/tts/voices": {
-      "get": {
-        "tags": ["TTS"],
-        "summary": "List available TTS voices",
-        "parameters": [
-          { "in": "query", "name": "provider", "schema": { "type": "string", "enum": ["elevenlabs","google"] } }
-        ],
-        "responses": {
-          "200": { "description": "Array of voices" }
-        }
-      }
-    },
-    "/translation/translate": {
-      "post": {
-        "tags": ["Translation"],
-        "summary": "Translate text into one or more target languages",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["text","targetLanguages"],
-                "properties": {
-                  "text":               { "type": "string" },
-                  "sourceLanguage":     { "type": "string" },
-                  "targetLanguages":    { "type": "array", "items": { "type": "string" } },
-                  "preserveFormatting": { "type": "boolean" },
-                  "preserveHashtags":   { "type": "boolean" },
-                  "preserveMentions":   { "type": "boolean" },
-                  "preserveUrls":       { "type": "boolean" },
-                  "preserveEmojis":     { "type": "boolean" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Translation results" },
-          "400": { "description": "Validation error" },
-          "503": { "description": "No translation provider available" }
-        }
-      }
-    },
-    "/translation/languages": {
-      "get": {
-        "tags": ["Translation"],
-        "summary": "List supported languages",
-        "responses": {
-          "200": { "description": "Array of supported languages" }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "tags": ["Health"],
-        "summary": "System health check",
-        "security": [],
-        "responses": {
-          "200": { "description": "System is healthy" },
-          "503": { "description": "One or more services degraded" }
-        }
-      }
-    },
-    "/organizations": {
-      "get": {
-        "tags": ["Organizations"],
-        "summary": "List organizations for the authenticated user",
-        "responses": {
-          "200": { "description": "Array of organizations", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Organization" } } } } }
-        }
-      },
-      "post": {
-        "tags": ["Organizations"],
-        "summary": "Create a new organization",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Organization created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Organization" } } } },
-          "400": { "description": "Validation error" }
-        }
-      }
-    },
-    "/search": {
-      "get": {
-        "tags": ["Search"],
-        "summary": "Full-text search across posts",
-        "parameters": [
-          { "in": "query", "name": "q", "required": true, "schema": { "type": "string" } },
-          { "in": "query", "name": "limit", "schema": { "type": "integer", "default": 20 } }
-        ],
-        "responses": {
-          "200": { "description": "Search results" },
-          "400": { "description": "Missing query parameter" }
-        }
-      }
-    },
-    "/admin/users": {
-      "get": {
-        "tags": ["Admin"],
-        "summary": "List all users (admin only)",
-        "parameters": [
+        "summary": "List discovered BullMQ queue names (admin only)",
+        "security": [
           {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "description": "Maximum number of users to return. Defaults to 100.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 }
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue names discovered in Redis"
           },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "description": "Number of users to skip. Defaults to 0.",
-            "schema": { "type": "integer", "minimum": 0, "default": 0 }
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin permission required"
           }
-        ],
-        "responses": {
-          "200": { "description": "Array of users", "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } } },
-          "400": { "description": "Invalid query parameters" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" }
         }
       }
     },
-    "/admin/users/{id}": {
-      "get": {
-        "tags": ["Admin"],
-        "summary": "Get a user by ID (admin only)",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "responses": {
-          "200": { "description": "User details", "content": { "application/json": { "schema": { "type": "object" } } } },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" },
-          "404": { "description": "User not found" }
-        }
-      },
-      "patch": {
-        "tags": ["Admin"],
-        "summary": "Update a user (admin only)",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+    "/admin/jobs/retry": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Retry failed jobs in a BullMQ queue (admin only)",
+        "description": "Retries failed jobs up to the bounded numeric limit. Numeric and boolean inputs are validated against backend/src/admin/constants.ts (DEFAULT_ADMIN_LIMIT=100, MAX_ADMIN_LIMIT=1000).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "queueName"
+                ],
                 "properties": {
-                  "role":     { "type": "string", "enum": ["user","admin"] },
-                  "isActive": { "type": "boolean" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Updated user", "content": { "application/json": { "schema": { "type": "object" } } } },
-          "400": { "description": "Validation error" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" },
-          "404": { "description": "User not found" }
-        }
-      },
-      "delete": {
-        "tags": ["Admin"],
-        "summary": "Delete a user (admin only)",
-        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
-        "responses": {
-          "204": { "description": "User deleted" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" },
-          "404": { "description": "User not found" }
-        }
-      }
-    },
-    "/admin/cleanup": {
-      "post": {
-        "tags": ["Admin"],
-        "summary": "Run a data cleanup job (admin only)",
-        "description": "Deletes stale records in batches. Numeric inputs are validated against the bounds declared below.",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "batchSize": {
+                  "queueName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Name of the queue whose failed jobs should be retried."
+                  },
+                  "limit": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000,
                     "default": 100,
-                    "description": "Number of records processed per batch. Defaults to 100."
+                    "description": "Maximum number of failed jobs to retry (1 to MAX_ADMIN_LIMIT=1000, defaults to DEFAULT_ADMIN_LIMIT=100)."
                   },
                   "dryRun": {
                     "type": "boolean",
                     "default": false,
-                    "description": "When true, reports what would be deleted without deleting. Defaults to false."
+                    "description": "When true, previews which failed jobs would be retried without re-enqueueing them. Defaults to false."
                   },
-                  "force": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "When true, bypasses safety checks and deletes immediately. Defaults to false."
+                  "jobId": {
+                    "type": "string",
+                    "description": "Optional specific failed job ID to retry."
                   }
                 }
               }
@@ -783,61 +325,2884 @@
           }
         },
         "responses": {
-          "200": { "description": "Cleanup result", "content": { "application/json": { "schema": { "type": "object" } } } },
-          "400": { "description": "Validation error — numeric input out of range" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" }
+          "200": {
+            "description": "Retry operation summary"
+          },
+          "400": {
+            "description": "Validation error — missing queueName or out-of-range limit/invalid dryRun"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin permission required"
+          }
         }
       }
     },
-    "/admin/stats": {
-      "get": {
-        "tags": ["Admin"],
-        "summary": "Get platform statistics (admin only)",
-        "parameters": [
+    "/admin/cache/clear": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Clear Redis cache keys matching a pattern (admin only)",
+        "description": "Deletes matching cache entries in bounded batches (DEFAULT_BATCH_SIZE=100, MAX_BATCH_SIZE=1000 in backend/src/admin/constants.ts).",
+        "security": [
           {
-            "in": "query",
-            "name": "days",
-            "required": false,
-            "description": "Number of trailing days to aggregate. Defaults to 30.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 365, "default": 30 }
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pattern"
+                ],
+                "properties": {
+                  "pattern": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Cache key pattern to clear (scoped under cache prefix; reserved system prefixes are rejected)."
+                  },
+                  "batchSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 100,
+                    "description": "Number of Redis keys scanned and deleted per batch (1 to MAX_BATCH_SIZE=1000, defaults to DEFAULT_BATCH_SIZE=100)."
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, counts matching keys without deleting them from Redis. Defaults to false."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cache clear summary"
+          },
+          "400": {
+            "description": "Validation error — invalid pattern, out-of-range batchSize, or invalid dryRun"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin permission required"
+          }
+        }
+      }
+    },
+    "/admin/migrations": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List available and applied admin migrations (admin only)",
+        "security": [
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {
-          "200": { "description": "Platform statistics", "content": { "application/json": { "schema": { "type": "object" } } } },
-          "400": { "description": "Invalid query parameters" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" }
+          "200": {
+            "description": "Migration status list"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin permission required"
+          }
         }
       }
     },
-    "/admin/audit-logs": {
+    "/admin/migrations/run": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Execute pending admin migrations (admin only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Optional specific migration name to execute."
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, reports migrations that would run without applying changes. Defaults to false."
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, bypasses the confirmation guard to execute pending migrations immediately. Defaults to false."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Migration execution summary"
+          },
+          "400": {
+            "description": "Validation error — invalid dryRun/force parameter or missing force guard confirmation"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin permission required"
+          }
+        }
+      }
+    },
+    "/admin/migrations/{name}/rollback": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Roll back a previously applied admin migration (admin only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Name of the migration to roll back."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Migration rollback result"
+          },
+          "400": {
+            "description": "Validation error or rollback rejected"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden — admin permission required"
+          }
+        }
+      }
+    },
+    "/analytics": {
       "get": {
-        "tags": ["Admin"],
-        "summary": "List audit log entries (admin only)",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Get aggregated analytics",
         "parameters": [
           {
             "in": "query",
-            "name": "limit",
-            "required": false,
-            "description": "Maximum number of audit log entries to return. Defaults to 100.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 }
+            "name": "platform",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "twitter",
+                "linkedin",
+                "instagram",
+                "tiktok"
+              ]
+            },
+            "description": "Filter by platform"
           },
           {
             "in": "query",
-            "name": "offset",
-            "required": false,
-            "description": "Number of audit log entries to skip. Defaults to 0.",
-            "schema": { "type": "integer", "minimum": 0, "default": 0 }
+            "name": "from",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Start of date range (Unix ms)"
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "End of date range (Unix ms)"
           }
         ],
         "responses": {
-          "200": { "description": "Array of audit log entries", "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } } },
-          "400": { "description": "Invalid query parameters" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden — admin role required" }
+          "200": {
+            "description": "Analytics filters acknowledged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "filters": {
+                      "type": "object",
+                      "properties": {
+                        "platform": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "from": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "to": {
+                          "type": "integer",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters"
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "List recent audit log entries (admin view)",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged audit log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/audit/me": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "List audit log entries for the authenticated user",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged audit log for current user"
+          }
+        }
+      }
+    },
+    "/audit/resource/{type}/{id}": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "List audit log entries for a specific resource",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit log entries for the resource"
+          }
+        }
+      }
+    },
+    "/billing/provision": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Provision a Stripe customer and free subscription for the authenticated user",
+        "responses": {
+          "201": {
+            "description": "Subscription provisioned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "502": {
+            "description": "Stripe error"
+          }
+        }
+      }
+    },
+    "/billing/subscription": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Get the current user's subscription and credit balance",
+        "responses": {
+          "200": {
+            "description": "Subscription details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No subscription found"
+          }
+        }
+      }
+    },
+    "/billing/credits": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Get the current user's credit log",
+        "responses": {
+          "200": {
+            "description": "Credit log entries"
+          }
+        }
+      }
+    },
+    "/billing/checkout": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Create a Stripe Checkout session for upgrading to a paid plan",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "plan",
+                  "successUrl",
+                  "cancelUrl"
+                ],
+                "properties": {
+                  "plan": {
+                    "type": "string",
+                    "enum": [
+                      "starter",
+                      "pro",
+                      "enterprise"
+                    ]
+                  },
+                  "successUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "cancelUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout session URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Stripe error"
+          }
+        }
+      }
+    },
+    "/billing/portal": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Create a Stripe Customer Portal session",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "returnUrl"
+                ],
+                "properties": {
+                  "returnUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Portal session URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Stripe error"
+          }
+        }
+      }
+    },
+    "/billing/webhook": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Stripe webhook receiver (raw body, HMAC-verified)",
+        "security": [],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "stripe-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Event received"
+          },
+          "400": {
+            "description": "Missing signature or invalid payload"
+          }
+        }
+      }
+    },
+    "/circuit-breaker/status": {
+      "get": {
+        "tags": [
+          "Circuit Breaker"
+        ],
+        "summary": "Get status of all circuit breakers",
+        "responses": {
+          "200": {
+            "description": "Circuit breaker stats"
+          }
+        }
+      }
+    },
+    "/circuit-breaker/status/{service}": {
+      "get": {
+        "tags": [
+          "Circuit Breaker"
+        ],
+        "summary": "Get status of a specific circuit breaker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ai",
+                "twitter",
+                "translation"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Circuit breaker status"
+          },
+          "404": {
+            "description": "Circuit breaker not found"
+          }
+        }
+      }
+    },
+    "/circuit-breaker/reset": {
+      "post": {
+        "tags": [
+          "Circuit Breaker"
+        ],
+        "summary": "Reset all circuit breakers",
+        "responses": {
+          "200": {
+            "description": "All circuit breakers reset"
+          }
+        }
+      }
+    },
+    "/circuit-breaker/{service}/open": {
+      "post": {
+        "tags": [
+          "Circuit Breaker"
+        ],
+        "summary": "Manually open a circuit breaker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ai",
+                "twitter",
+                "translation"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Circuit breaker opened"
+          }
+        }
+      }
+    },
+    "/circuit-breaker/{service}/close": {
+      "post": {
+        "tags": [
+          "Circuit Breaker"
+        ],
+        "summary": "Manually close a circuit breaker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ai",
+                "twitter",
+                "translation"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Circuit breaker closed"
+          }
+        }
+      }
+    },
+    "/circuit-breaker/health": {
+      "get": {
+        "tags": [
+          "Circuit Breaker"
+        ],
+        "summary": "Health check for all circuit-breaker-protected services",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "All services healthy"
+          },
+          "503": {
+            "description": "One or more circuits are open"
+          }
+        }
+      }
+    },
+    "/exports/analytics": {
+      "get": {
+        "tags": [
+          "Exports"
+        ],
+        "summary": "Stream analytics data as CSV or JSON",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "startDate",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endDate",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Streamed analytics data"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/exports/posts": {
+      "get": {
+        "tags": [
+          "Exports"
+        ],
+        "summary": "Stream posts data as CSV or JSON",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "startDate",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endDate",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Streamed posts data"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness probe — unauthenticated, returns minimal status",
+        "description": "Intended for Kubernetes liveness probes. Returns { status: \"ok\" } without exposing any dependency information to unauthenticated callers.\n",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is alive"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness probe — authenticated, returns full dependency status",
+        "description": "Intended for Kubernetes readiness probes and internal monitoring. Requires a valid bearer token. Returns detailed dependency health so that dependency information is not exposed to unauthenticated callers.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All dependencies are healthy"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          },
+          "500": {
+            "description": "Health check failed"
+          }
+        }
+      }
+    },
+    "/health/readiness": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness probe — checks database connectivity and integration state",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Database reachable and all required integrations are configured"
+          },
+          "503": {
+            "description": "Database unreachable or one or more integrations are disabled"
+          }
+        }
+      }
+    },
+    "/health/status": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Get current system health status",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "System health status"
+          },
+          "500": {
+            "description": "Health check failed"
+          }
+        }
+      }
+    },
+    "/health/metrics": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Get detailed health metrics for all services",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Health metrics"
+          },
+          "500": {
+            "description": "Failed to retrieve metrics"
+          }
+        }
+      }
+    },
+    "/health/metrics/{service}": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Get health metrics for a specific service",
+        "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "database",
+                "redis",
+                "s3",
+                "twitter",
+                "youtube",
+                "facebook"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service health metrics"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        }
+      }
+    },
+    "/health/config": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Get alert configuration for all services",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Alert configuration map"
+          }
+        }
+      }
+    },
+    "/health/config/{service}": {
+      "put": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Update alert configuration for a service",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "database",
+                "redis",
+                "s3",
+                "twitter",
+                "youtube",
+                "facebook"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Alert configuration object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configuration updated"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "500": {
+            "description": "Failed to update config"
+          }
+        }
+      }
+    },
+    "/images/upload": {
+      "post": {
+        "tags": [
+          "Images"
+        ],
+        "summary": "Upload and optimize an image",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Image file (jpeg, png, webp, gif — max 50 MB)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "width",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "height",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quality",
+            "schema": {
+              "type": "integer",
+              "default": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "webp",
+                "jpeg",
+                "png"
+              ],
+              "default": "webp"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Optimized image binary",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No image provided"
+          }
+        }
+      }
+    },
+    "/images/proxy": {
+      "get": {
+        "tags": [
+          "Images"
+        ],
+        "summary": "Proxy and optimize an image from a file path",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Relative path under uploads/"
+          },
+          {
+            "in": "query",
+            "name": "width",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "height",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quality",
+            "schema": {
+              "type": "integer",
+              "default": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "webp",
+                "jpeg",
+                "png"
+              ],
+              "default": "webp"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Optimized image binary",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid path"
+          }
+        }
+      }
+    },
+    "/images/cache/size": {
+      "get": {
+        "tags": [
+          "Images"
+        ],
+        "summary": "Get image cache size",
+        "responses": {
+          "200": {
+            "description": "Cache size in bytes and MB"
+          }
+        }
+      }
+    },
+    "/images/cache": {
+      "delete": {
+        "tags": [
+          "Images"
+        ],
+        "summary": "Clear the image optimization cache",
+        "responses": {
+          "200": {
+            "description": "Cache cleared"
+          }
+        }
+      }
+    },
+    "/jobs/stats": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Get system-wide job statistics",
+        "responses": {
+          "200": {
+            "description": "Job statistics"
+          }
+        }
+      }
+    },
+    "/jobs/queues": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "List all queue names",
+        "responses": {
+          "200": {
+            "description": "Queue names"
+          }
+        }
+      }
+    },
+    "/jobs/{queue}/stats": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Get statistics for a specific queue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue statistics"
+          },
+          "404": {
+            "description": "Queue not found"
+          }
+        }
+      }
+    },
+    "/jobs/{queue}/jobs": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Get jobs from a queue with optional status filter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "active",
+                "completed",
+                "failed",
+                "delayed",
+                "paused"
+              ],
+              "default": "waiting"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job list"
+          }
+        }
+      }
+    },
+    "/jobs/{queue}/jobs/{jobId}": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Get a specific job by ID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job details"
+          },
+          "404": {
+            "description": "Job not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Remove a specific job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job removed"
+          },
+          "400": {
+            "description": "Failed to remove job"
+          }
+        }
+      }
+    },
+    "/jobs/{queue}/failed": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Get failed jobs from a queue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Failed jobs"
+          }
+        }
+      }
+    },
+    "/jobs/{queue}/jobs/{jobId}/retry": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Retry a specific job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retry initiated"
+          },
+          "400": {
+            "description": "Failed to retry"
+          }
+        }
+      }
+    },
+    "/jobs/{queue}/retry-all": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Retry all failed jobs in a queue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Jobs retried"
+          }
+        }
+      }
+    },
+    "/listings/search": {
+      "get": {
+        "tags": [
+          "Listings"
+        ],
+        "summary": "Search listings",
+        "security": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Search query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching listings"
+          }
+        }
+      }
+    },
+    "/listings/{id}/visibility": {
+      "patch": {
+        "tags": [
+          "Listings"
+        ],
+        "summary": "Toggle the visibility of a listing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visibility updated"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Listing not found"
+          }
+        }
+      }
+    },
+    "/organizations": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Create a new organization",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Organization created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "List organizations the current user belongs to",
+        "responses": {
+          "200": {
+            "description": "Organization list"
+          }
+        }
+      }
+    },
+    "/organizations/switch": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Switch the active organization context",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "organizationId"
+                ],
+                "properties": {
+                  "organizationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Context switched"
+          }
+        }
+      }
+    },
+    "/organizations/{orgId}": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Get an organization by ID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organization details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Update organization settings (name/slug)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "slug": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Organization updated"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "409": {
+            "description": "Slug already taken"
+          }
+        }
+      }
+    },
+    "/organizations/{orgId}/members": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Add a member to an organization",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Member added"
+          },
+          "404": {
+            "description": "Organization or user not found"
+          }
+        }
+      }
+    },
+    "/organizations/{orgId}/members/{userId}": {
+      "delete": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Remove a member from an organization",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Member removed"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Change a member's role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Role updated"
+          },
+          "403": {
+            "description": "Insufficient permissions or would remove the last owner"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/posts": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Create a new social media post (optionally scheduled)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "content",
+                  "platform"
+                ],
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "twitter",
+                      "linkedin",
+                      "instagram",
+                      "tiktok",
+                      "facebook",
+                      "youtube"
+                    ]
+                  },
+                  "scheduledAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "ISO 8601 datetime — omit to publish immediately"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Post created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/realtime/stream": {
+      "get": {
+        "tags": [
+          "Realtime"
+        ],
+        "summary": "Server-Sent Events stream for real-time job progress",
+        "description": "Streams `job_progress` events for the authenticated user.\nAuthentication: Pass an SSE ticket as `?ticket=<ticket>` (preferred)\nor send the JWT in the `Authorization: Bearer <jwt>` header.\nThe JWT is never accepted as a query parameter.\n",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticket",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Short-lived SSE ticket (preferred, from POST /auth/sse-ticket)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE stream (text/event-stream)",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "429": {
+            "description": "Too many concurrent streams for this user or process"
+          }
+        }
+      }
+    },
+    "/roles": {
+      "get": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "List all available roles and their permissions",
+        "responses": {
+          "200": {
+            "description": "Role list"
+          }
+        }
+      }
+    },
+    "/roles/permissions": {
+      "get": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "List all available permissions",
+        "responses": {
+          "200": {
+            "description": "Permission list"
+          }
+        }
+      }
+    },
+    "/roles/assignments": {
+      "get": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "List all user→role assignments (requires users:read permission)",
+        "responses": {
+          "200": {
+            "description": "Role assignments"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/roles/me": {
+      "get": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "Get the current user's role and permissions",
+        "responses": {
+          "200": {
+            "description": "Current user role"
+          }
+        }
+      }
+    },
+    "/roles/assign": {
+      "post": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "Assign a role to a user (requires roles:manage permission)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId",
+                  "role"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "admin",
+                      "editor",
+                      "viewer"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Role assigned"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "User not found"
+          }
+        }
+      }
+    },
+    "/roles/assign/{userId}": {
+      "delete": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "Remove a user's role (demotes to viewer, requires roles:manage)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Role removed"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "No role assignment found"
+          }
+        }
+      }
+    },
+    "/translation/translate": {
+      "post": {
+        "tags": [
+          "Translation"
+        ],
+        "summary": "Translate content to one or more languages",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "targetLanguages"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "sourceLanguage": {
+                    "type": "string",
+                    "description": "BCP-47 language code (auto-detected if omitted)"
+                  },
+                  "targetLanguages": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  },
+                  "preserveFormatting": {
+                    "type": "boolean"
+                  },
+                  "preserveHashtags": {
+                    "type": "boolean"
+                  },
+                  "preserveMentions": {
+                    "type": "boolean"
+                  },
+                  "preserveUrls": {
+                    "type": "boolean"
+                  },
+                  "preserveEmojis": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Translation result"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "500": {
+            "description": "Translation failed"
+          }
+        }
+      }
+    },
+    "/translation/languages": {
+      "get": {
+        "tags": [
+          "Translation"
+        ],
+        "summary": "Get list of supported languages",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Supported languages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "languages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/translation/detect": {
+      "post": {
+        "tags": [
+          "Translation"
+        ],
+        "summary": "Detect the language of a text",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Detected language",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detectedLanguage": {
+                      "type": "string"
+                    },
+                    "languageName": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Text is required"
+          }
+        }
+      }
+    },
+    "/translation/batch": {
+      "post": {
+        "tags": [
+          "Translation"
+        ],
+        "summary": "Translate multiple texts at once",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "texts",
+                  "targetLanguages"
+                ],
+                "properties": {
+                  "texts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sourceLanguage": {
+                    "type": "string"
+                  },
+                  "targetLanguages": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch translation results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "translations": {
+                      "type": "array"
+                    },
+                    "totalTexts": {
+                      "type": "integer"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/translation/providers": {
+      "get": {
+        "tags": [
+          "Translation"
+        ],
+        "summary": "Get available translation providers and their status",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Provider list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "characterLimit": {
+                            "type": "integer"
+                          },
+                          "languages": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tts/voices": {
+      "get": {
+        "tags": [
+          "TTS"
+        ],
+        "summary": "List available TTS voices",
+        "responses": {
+          "200": {
+            "description": "Voice list"
+          }
+        }
+      }
+    },
+    "/tts/jobs": {
+      "get": {
+        "tags": [
+          "TTS"
+        ],
+        "summary": "List TTS jobs for the authenticated user",
+        "responses": {
+          "200": {
+            "description": "TTS job list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "TTS"
+        ],
+        "summary": "Create a new TTS job",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "voiceId"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "voiceId": {
+                    "type": "string"
+                  },
+                  "stability": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "similarityBoost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "TTS job queued"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/tts/jobs/{jobId}": {
+      "get": {
+        "tags": [
+          "TTS"
+        ],
+        "summary": "Get a TTS job by ID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TTS job details"
+          },
+          "404": {
+            "description": "Job not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "TTS"
+        ],
+        "summary": "Cancel a TTS job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job cancelled"
+          },
+          "404": {
+            "description": "Job not found"
+          }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "List all webhook subscriptions for the authenticated user",
+        "responses": {
+          "200": {
+            "description": "Array of webhook subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookSubscription"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Create a new webhook subscription",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url",
+                  "events"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "post.published",
+                        "post.failed",
+                        "analytics.report_ready",
+                        "blockchain.transaction"
+                      ]
+                    }
+                  },
+                  "secret": {
+                    "type": "string",
+                    "description": "Optional HMAC signing secret"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Webhook created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSubscription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Get a webhook subscription by ID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhook subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSubscription"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Update a webhook subscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated webhook"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Delete a webhook subscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/test": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send a test event to a webhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "eventType": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test delivery result"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/deliveries": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "List delivery attempts for a webhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of delivery records"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/deliveries/{deliveryId}/replay": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Replay a specific webhook delivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "deliveryId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replay result"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/video/health": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "Check video service health (FFmpeg availability)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy"
+          },
+          "503": {
+            "description": "Service is unhealthy"
+          }
+        }
+      }
+    },
+    "/video/upload": {
+      "post": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "Upload a video and start transcoding",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "video"
+                ],
+                "properties": {
+                  "video": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Video file (mp4, mpeg, mov, avi, webm — max 500 MB)"
+                  },
+                  "options": {
+                    "type": "string",
+                    "description": "JSON-encoded transcoding options"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Transcoding job queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No video file provided"
+          },
+          "500": {
+            "description": "Upload failed"
+          }
+        }
+      }
+    },
+    "/video/job/{jobId}": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "Get transcoding job status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoJob"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "Cancel a transcoding job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job cancelled"
+          },
+          "404": {
+            "description": "Job not found"
+          }
+        }
+      }
+    },
+    "/video/jobs": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "List the caller's transcoding jobs",
+        "responses": {
+          "200": {
+            "description": "Array of jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/VideoJob"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/video/queue/status": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "Get cluster-wide video transcode queue status",
+        "responses": {
+          "200": {
+            "description": "Queue status"
+          }
         }
       }
     }
-  }
+  },
+  "tags": []
 }

@@ -50,6 +50,22 @@ router.use(authenticate, checkPermission('users:manage'));
 
 // ── Job Administration ────────────────────────────────────────────────────────
 
+/**
+ * @openapi
+ * /admin/jobs/queues:
+ *   get:
+ *     tags: [Admin]
+ *     summary: List discovered BullMQ queue names (admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Queue names discovered in Redis
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden — admin permission required
+ */
 router.get('/jobs/queues', async (_req, res) => {
   try {
     const queues = await getDiscoveredQueueNames();
@@ -59,6 +75,50 @@ router.get('/jobs/queues', async (_req, res) => {
   }
 });
 
+/**
+ * @openapi
+ * /admin/jobs/retry:
+ *   post:
+ *     tags: [Admin]
+ *     summary: Retry failed jobs in a BullMQ queue (admin only)
+ *     description: Retries failed jobs up to the bounded numeric limit. Numeric and boolean inputs are validated against backend/src/admin/constants.ts (DEFAULT_ADMIN_LIMIT=100, MAX_ADMIN_LIMIT=1000).
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [queueName]
+ *             properties:
+ *               queueName:
+ *                 type: string
+ *                 minLength: 1
+ *                 description: Name of the queue whose failed jobs should be retried.
+ *               limit:
+ *                 type: integer
+ *                 minimum: 1
+ *                 maximum: 1000
+ *                 default: 100
+ *                 description: Maximum number of failed jobs to retry (1 to MAX_ADMIN_LIMIT=1000, defaults to DEFAULT_ADMIN_LIMIT=100).
+ *               dryRun:
+ *                 type: boolean
+ *                 default: false
+ *                 description: When true, previews which failed jobs would be retried without re-enqueueing them. Defaults to false.
+ *               jobId:
+ *                 type: string
+ *                 description: Optional specific failed job ID to retry.
+ *     responses:
+ *       200:
+ *         description: Retry operation summary
+ *       400:
+ *         description: Validation error — missing queueName or out-of-range limit/invalid dryRun
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden — admin permission required
+ */
 router.post('/jobs/retry', async (req, res, next) => {
   const actorId = req.user?.id;
   try {
@@ -78,6 +138,47 @@ router.post('/jobs/retry', async (req, res, next) => {
 const CACHE_PREFIX = 'cache:';
 const RESERVED_PREFIXES = ['bull:', 'lock:', 'jwt:', 'oauth:'];
 
+/**
+ * @openapi
+ * /admin/cache/clear:
+ *   post:
+ *     tags: [Admin]
+ *     summary: Clear Redis cache keys matching a pattern (admin only)
+ *     description: Deletes matching cache entries in bounded batches (DEFAULT_BATCH_SIZE=100, MAX_BATCH_SIZE=1000 in backend/src/admin/constants.ts).
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [pattern]
+ *             properties:
+ *               pattern:
+ *                 type: string
+ *                 minLength: 1
+ *                 description: Cache key pattern to clear (scoped under cache prefix; reserved system prefixes are rejected).
+ *               batchSize:
+ *                 type: integer
+ *                 minimum: 1
+ *                 maximum: 1000
+ *                 default: 100
+ *                 description: Number of Redis keys scanned and deleted per batch (1 to MAX_BATCH_SIZE=1000, defaults to DEFAULT_BATCH_SIZE=100).
+ *               dryRun:
+ *                 type: boolean
+ *                 default: false
+ *                 description: When true, counts matching keys without deleting them from Redis. Defaults to false.
+ *     responses:
+ *       200:
+ *         description: Cache clear summary
+ *       400:
+ *         description: Validation error — invalid pattern, out-of-range batchSize, or invalid dryRun
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden — admin permission required
+ */
 router.post('/cache/clear', async (req, res, next) => {
   const actorId = req.user?.id;
   try {
@@ -99,6 +200,22 @@ router.post('/cache/clear', async (req, res, next) => {
 
 // ── Migration Administration ──────────────────────────────────────────────────
 
+/**
+ * @openapi
+ * /admin/migrations:
+ *   get:
+ *     tags: [Admin]
+ *     summary: List available and applied admin migrations (admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Migration status list
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden — admin permission required
+ */
 router.get('/migrations', async (_req, res) => {
   try {
     const migrations = await listMigrations();
@@ -108,6 +225,42 @@ router.get('/migrations', async (_req, res) => {
   }
 });
 
+/**
+ * @openapi
+ * /admin/migrations/run:
+ *   post:
+ *     tags: [Admin]
+ *     summary: Execute pending admin migrations (admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name:
+ *                 type: string
+ *                 description: Optional specific migration name to execute.
+ *               dryRun:
+ *                 type: boolean
+ *                 default: false
+ *                 description: When true, reports migrations that would run without applying changes. Defaults to false.
+ *               force:
+ *                 type: boolean
+ *                 default: false
+ *                 description: When true, bypasses the confirmation guard to execute pending migrations immediately. Defaults to false.
+ *     responses:
+ *       200:
+ *         description: Migration execution summary
+ *       400:
+ *         description: Validation error — invalid dryRun/force parameter or missing force guard confirmation
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden — admin permission required
+ */
 router.post('/migrations/run', async (req, res, next) => {
   const actorId = req.user?.id;
   try {
@@ -131,6 +284,31 @@ router.post('/migrations/run', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /admin/migrations/{name}/rollback:
+ *   post:
+ *     tags: [Admin]
+ *     summary: Roll back a previously applied admin migration (admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: name
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Name of the migration to roll back.
+ *     responses:
+ *       200:
+ *         description: Migration rollback result
+ *       400:
+ *         description: Validation error or rollback rejected
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden — admin permission required
+ */
 router.post('/migrations/:name/rollback', async (req, res) => {
   const actorId = req.user?.id;
   try {
