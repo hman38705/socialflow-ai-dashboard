@@ -66,7 +66,18 @@ The modes documented here (`warn`, `fail`, `ignore`) are the values accepted by 
 - Counting is per run: the missing-path total is reset at the start of each pruning run and is not carried across runs.
 - The alert fires when the number of missing paths encountered during the run is greater than or equal to the threshold (default: 3 or more missing paths in a single run).
 - The threshold has no effect in `fail` mode (the run aborts on the first missing path) or `ignore` mode (missing paths are not counted).
-=======
+
+## Emitted metrics
+
+When running via the BullMQ worker in [`backend/src/jobs/dataPruningJob.ts`](../src/jobs/dataPruningJob.ts), each pruning execution updates the following Prometheus counters (defined in [`backend/src/lib/metrics.ts`](../src/lib/metrics.ts)) and OpenTelemetry span attributes on the `data-pruning.run` span:
+
+| Symbol (`dataPruningJob.ts`) | Prometheus metric | When incremented |
+|---|---|---|
+| `filesPrunedTotal` | `files_pruned_total` | Incremented by `summary.deletedFiles` on completed run |
+| `filesArchivedTotal` | `files_archived_total` | Incremented by `summary.archivedFiles` on completed run |
+| `dataPruningErrorsTotal` | `data_pruning_errors_total` | Incremented by `1` when a worker run fails (`failed` event) |
+
+Span attributes recorded on `data-pruning.run`: `pruning.deleted_files`, `pruning.archived_files`, `pruning.scanned_files`, and `pruning.error_count`.
 
 ## Operational behavior
 
