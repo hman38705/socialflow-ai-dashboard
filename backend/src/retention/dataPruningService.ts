@@ -114,7 +114,6 @@ const archiveFile = async (
 /** Build a filesystem-safe timestamp used to namespace each archive run. */
 const buildRunTimestamp = (now: Date = new Date()): string =>
   now.toISOString().replace(/[:.]/g, '-');
-=======
 
 const emptyMetrics = (): CategoryMetrics => ({
   scannedFiles: 0,
@@ -271,7 +270,7 @@ const maybeSendMissingPathAlert = async (
   config: DataRetentionConfig,
   notificationManager?: NotificationManager,
 ): Promise<void> => {
-  if (!notificationManager) return;
+  if (!notificationManager || config.missingPathPolicy === 'ignore') return;
 
   const allMissing = [
     ...summary.byCategory.logs.missingPaths,
