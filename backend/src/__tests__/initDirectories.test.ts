@@ -6,6 +6,7 @@ const loggerErrorMock = vi.fn();
 const loggerInfoMock = vi.fn();
 const loggerWarnMock = vi.fn();
 const loggerDebugMock = vi.fn();
+const createLoggerMock = vi.fn();
 
 vi.mock('fs/promises', () => ({
   __esModule: true,
@@ -14,12 +15,15 @@ vi.mock('fs/promises', () => ({
 }));
 
 vi.mock('../shared/lib/logger', () => ({
-  createLogger: () => ({
-    info: (...args: unknown[]) => loggerInfoMock(...args),
-    warn: (...args: unknown[]) => loggerWarnMock(...args),
-    error: (...args: unknown[]) => loggerErrorMock(...args),
-    debug: (...args: unknown[]) => loggerDebugMock(...args),
-  }),
+  createLogger: (...args: unknown[]) => {
+    createLoggerMock(...args);
+    return {
+      info: (...infoArgs: unknown[]) => loggerInfoMock(...infoArgs),
+      warn: (...warnArgs: unknown[]) => loggerWarnMock(...warnArgs),
+      error: (...errorArgs: unknown[]) => loggerErrorMock(...errorArgs),
+      debug: (...debugArgs: unknown[]) => loggerDebugMock(...debugArgs),
+    };
+  },
 }));
 
 import { initDirectories } from '../shared/utils/initDirectories';
@@ -31,7 +35,14 @@ describe('initDirectories', () => {
     loggerInfoMock.mockReset();
     loggerWarnMock.mockReset();
     loggerDebugMock.mockReset();
+    createLoggerMock.mockReset();
     mkdirMock.mockResolvedValue(undefined);
+  });
+
+  it('creates a logger with the initDirectories context', async () => {
+    await initDirectories();
+
+    expect(createLoggerMock).toHaveBeenCalledWith('initDirectories');
   });
 
   it('creates the uploads directories in the documented order', async () => {
@@ -87,9 +98,13 @@ describe('initDirectories', () => {
   });
 
   it('logs an error and does not throw when mkdir fails', async () => {
-    mkdirMock.mockRejectedValue(new Error('permission denied'));
+    const error = new Error('permission denied');
+    mkdirMock.mockRejectedValue(error);
 
     await expect(initDirectories()).resolves.toBeUndefined();
-    expect(loggerErrorMock).toHaveBeenCalled();
+    expect(loggerErrorMock).toHaveBeenCalledWith(
+      expect.stringContaining(error.message),
+      error
+    );
   });
 });
