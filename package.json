@@ -51,11 +51,11 @@
     "url": "https://github.com/hman38705/socialflow-ai-dashboard/issues"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1152.0",
+    "@aws-sdk/client-s3": "^3.1181.0",
     "@aws-sdk/lib-storage": "^3.1152.0",
     "@google/genai": "^2.13.0",
     "@opentelemetry/api": "^1.9.0",
-    "@opentelemetry/auto-instrumentations-node": "^0.71.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.83.1",
     "@opentelemetry/exporter-jaeger": "^2.11.0",
     "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
     "@opentelemetry/resources": "^2.6.0",
@@ -79,7 +79,7 @@
     "react-dom": "^19.3.0",
     "react-icons": "^5.7.0",
     "react-router-dom": "^6.30.4",
-    "recharts": "^2.10.0",
+    "recharts": "^3.11.3",
     "socket.io-client": "^4.8.4",
     "soroban-client": "^1.0.1"
   },
@@ -101,7 +101,7 @@
     "@vitest/ui": "^5.0.5",
     "autoprefixer": "^10.5.4",
     "axe-core": "^4.14.0",
-    "concurrently": "^10.0.6",
+    "concurrently": "^10.0.7",
     "electron": "^44.5.1",
     "electron-builder": "^26.8.1",
     "fake-indexeddb": "^6.2.5",
