@@ -8,14 +8,31 @@ jest.mock('../services/serviceFactory', () => ({
   getHealthService: jest.fn(),
 }));
 
+const mockLoggerInfo = jest.fn();
+const mockLoggerError = jest.fn();
+const mockLoggerDebug = jest.fn();
+
+jest.mock('../lib/logger', () => ({
+  createLogger: jest.fn(() => ({
+    info: mockLoggerInfo,
+    error: mockLoggerError,
+    debug: mockLoggerDebug,
+  })),
+}));
+
 import { getHealthService } from '../services/serviceFactory';
 import { startHealthMonitoringJob, stopHealthMonitoringJob } from '../jobs/healthMonitoringJob';
 
 const mockGetSystemStatus = jest.fn();
+let setIntervalSpy: jest.SpyInstance;
 
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
+  setIntervalSpy = jest.spyOn(global, 'setInterval');
+  mockLoggerInfo.mockClear();
+  mockLoggerError.mockClear();
+  mockLoggerDebug.mockClear();
   (getHealthService as jest.Mock).mockReturnValue({ getSystemStatus: mockGetSystemStatus });
   mockGetSystemStatus.mockResolvedValue({
     overallStatus: 'healthy',
@@ -30,6 +47,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await stopHealthMonitoringJob();
+  setIntervalSpy.mockRestore();
   jest.useRealTimers();
 });
 
@@ -78,6 +96,24 @@ describe('startHealthMonitoringJob — lifecycle', () => {
     await Promise.resolve();
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(1);
   });
+
+  it('passes 300000 ms to setInterval when HEALTH_CHECK_INTERVAL_MS is unset', async () => {
+    delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    await startHealthMonitoringJob();
+
+    expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 300000);
+  });
+
+  it('passes the HEALTH_CHECK_INTERVAL_MS override to setInterval', async () => {
+    process.env.HEALTH_CHECK_INTERVAL_MS = '60000';
+    try {
+      await startHealthMonitoringJob();
+
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 60000);
+    } finally {
+      delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    }
+  });
 });
 
 describe('stopHealthMonitoringJob', () => {
@@ -93,6 +129,33 @@ describe('stopHealthMonitoringJob', () => {
     await startHealthMonitoringJob();
     await expect(stopHealthMonitoringJob()).resolves.not.toThrow();
     await expect(stopHealthMonitoringJob()).resolves.not.toThrow();
+  });
+
+  it('logs that the job stopped after start then stop and clears the interval', async () => {
+    await startHealthMonitoringJob();
+    await stopHealthMonitoringJob();
+
+    expect(mockLoggerInfo).toHaveBeenCalledWith('Health monitoring job stopped');
+
+    await jest.runAllTimersAsync();
+    expect(mockGetSystemStatus).not.toHaveBeenCalled();
+  });
+
+  it('does not log a stop message when no job is running', async () => {
+    await stopHealthMonitoringJob();
+
+    expect(mockLoggerInfo).not.toHaveBeenCalledWith('Health monitoring job stopped');
+  });
+
+  it('emits the stop log only once when stop is called twice', async () => {
+    await startHealthMonitoringJob();
+    await stopHealthMonitoringJob();
+    await stopHealthMonitoringJob();
+
+    const stopLogCalls = mockLoggerInfo.mock.calls.filter(
+      ([message]) => message === 'Health monitoring job stopped'
+    );
+    expect(stopLogCalls).toHaveLength(1);
   });
 });
 
