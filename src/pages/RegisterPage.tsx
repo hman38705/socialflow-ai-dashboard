@@ -7,7 +7,7 @@ import { ErrorCode, ErrorStatusMap } from '../constants/ErrorCodes';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const PASSWORD_REQUIREMENTS: { label: string; test: (v: string) => boolean }[] = [
+export const PASSWORD_REQUIREMENTS: { label: string; test: (v: string) => boolean }[] = [
   { label: 'At least 8 characters', test: (v) => v.length >= 8 },
   { label: 'One uppercase letter', test: (v) => /[A-Z]/.test(v) },
   { label: 'One lowercase letter', test: (v) => /[a-z]/.test(v) },
@@ -19,7 +19,14 @@ const STATUS_TO_CODE = new Map<number, ErrorCode>(
   (Object.entries(ErrorStatusMap) as [ErrorCode, number][]).map(([code, status]) => [status, code]),
 );
 
-function friendlyError(err: unknown): string {
+export function getPasswordStrengthLabel(password: string): string {
+  if (!password) return '';
+  const metCount = PASSWORD_REQUIREMENTS.filter((r) => r.test(password)).length;
+  const strength = metCount / PASSWORD_REQUIREMENTS.length;
+  return strength === 1 ? 'Strong' : strength >= 0.6 ? 'Fair' : 'Weak';
+}
+
+export function friendlyError(err: unknown): string {
   if (err instanceof ApiError) {
     const code = STATUS_TO_CODE.get(err.status);
     if (code === ErrorCode.ERR_VALIDATION_FAILED || code === ErrorCode.ERR_BAD_REQUEST) {
@@ -60,8 +67,7 @@ export const RegisterPage: React.FC = () => {
   );
   const metCount = requirementResults.filter((r) => r.met).length;
   const strength = password ? metCount / PASSWORD_REQUIREMENTS.length : 0;
-  const strengthLabel =
-    strength === 1 ? 'Strong' : strength >= 0.6 ? 'Fair' : password ? 'Weak' : '';
+  const strengthLabel = getPasswordStrengthLabel(password);
   const strengthColor =
     strength === 1 ? 'bg-trend-up' : strength >= 0.6 ? 'bg-primary-blue' : 'bg-trend-down';
 
