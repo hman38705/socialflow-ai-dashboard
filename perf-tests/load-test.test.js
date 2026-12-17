@@ -1,27 +1,157 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Stub k6 modules so the test runs without a live backend or network access.
+const httpGetMock = vi.fn();
+const httpPostMock = vi.fn();
+const checkMock = vi.fn();
+const sleepMock = vi.fn();
+
 vi.mock('k6/http', () => ({
   default: {
-    get: vi.fn(() => ({ status: 200, body: '{}', timings: { duration: 1 } })),
-    post: vi.fn(() => ({ status: 200, body: '{}', timings: { duration: 1 } })),
+    get: (...args) => httpGetMock(...args),
+    post: (...args) => httpPostMock(...args),
   },
-  get: vi.fn(() => ({ status: 200, body: '{}', timings: { duration: 1 } })),
-  post: vi.fn(() => ({ status: 200, body: '{}', timings: { duration: 1 } })),
+  get: (...args) => httpGetMock(...args),
+  post: (...args) => httpPostMock(...args),
 }));
 
 vi.mock('k6', () => ({
-  check: vi.fn(() => true),
-  sleep: vi.fn(),
-  group: vi.fn((_name, fn) => fn()),
-  fail: vi.fn(),
+  check: (...args) => checkMock(...args),
+  sleep: (...args) => sleepMock(...args),
+  default: {
+    check: (...args) => checkMock(...args),
+    sleep: (...args) => sleepMock(...args),
+  },
 }));
 
-// k6 exposes __ENV globally; provide an empty object before importing the script.
-globalThis.__ENV = globalThis.__ENV || {};
+// Provide the environment constants used at module scope in load-test.js
+globalThis.__ENV = {
+  BASE_URL: 'http://test/api/v1',
+  AUTH_TOKEN: 'tok',
+};
 
-import http from 'k6/http';
-import { options, default as defaultFn, aiConcurrencyScenario } from './load-test.js';
+import loadTest, { testHealthCheck, testPostPublishing, options } from './load-test.js';
+
+describe('testHealthCheck', () => {
+  beforeEach(() => {
+    httpGetMock.mockReset();
+    checkMock.mockReset();
+  });
+
+  it('requests /health with the endpoint:health tag', () => {
+    httpGetMock.mockReturnValue({ status: 200 });
+    checkMock.mockReturnValue(true);
+
+    testHealthCheck();
+
+    expect(httpGetMock).toHaveBeenCalledTimes(1);
+    const [url, options] = httpGetMock.mock.calls[0];
+    expect(String(url).endsWith('/health')).toBe(true);
+    expect(options).toBeDefined();
+    expect(options.tags).toEqual({ endpoint: 'health' });
+  });
+
+  it('passes a check that succeeds for a 200 response', () => {
+    httpGetMock.mockReturnValue({ status: 200 });
+    checkMock.mockReturnValue(true);
+
+    testHealthCheck();
+
+    expect(checkMock).toHaveBeenCalledTimes(1);
+    const [response, checkFn] = checkMock.mock.calls[0];
+    expect(response.status).toBe(200);
+    expect(typeof checkFn).toBe('function');
+    expect(checkFn(response)).toBe(true);
+  });
+
+  it('fails the check when the response status is not 200', () => {
+    httpGetMock.mockReturnValue({ status: 500 });
+    checkMock.mockReturnValue(false);
+
+    testHealthCheck();
+
+    expect(checkMock).toHaveBeenCalledTimes(1);
+    const [response, checkFn] = checkMock.mock.calls[0];
+    expect(response.status).toBe(500);
+    expect(typeof checkFn).toBe('function');
+    expect(checkFn(response)).toBe(false);
+  });
+});
+
+describe('testPostPublishing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    httpPostMock.mockReset();
+    checkMock.mockReset();
+    sleepMock.mockReset();
+    // Default: check returns true so the helper completes normally
+    checkMock.mockReturnValue(true);
+  });
+
+  it('posts to the tiktok upload endpoint with the expected payload and headers', () => {
+    httpPostMock.mockReturnValue({ status: 401 });
+
+    testPostPublishing();
+
+    expect(httpPostMock).toHaveBeenCalledTimes(1);
+    const [url, body, params] = httpPostMock.mock.calls[0];
+
+    expect(url).toMatch(/\/tiktok\/upload$/);
+    expect(url).toBe('http://test/api/v1/tiktok/upload');
+
+    expect(params).toBeDefined();
+    expect(params.method).toBe('POST');
+
+    const payload = typeof body === 'string' ? JSON.parse(body) : body;
+    expect(payload).toMatchObject({
+      title: 'k6 perf test post',
+      videoUrl: 'https://example.com/test.mp4',
+    });
+
+    expect(params.headers).toBeDefined();
+    expect(params.headers.Authorization).toBe('Bearer tok');
+    expect(params.headers['Content-Type']).toBe('application/json');
+
+    expect(params.tags).toBeDefined();
+    expect(params.tags.name).toBe('post_publishing');
+  });
+
+  it('accepts 401 and 403 responses as expected', () => {
+    for (const status of [401, 403]) {
+      checkMock.mockReset();
+      checkMock.mockReturnValue(true);
+      httpPostMock.mockReset();
+      httpPostMock.mockReturnValue({ status });
+
+      testPostPublishing();
+
+      expect(checkMock).toHaveBeenCalledTimes(1);
+      const predicate = checkMock.mock.calls[0][1];
+      expect(typeof predicate).toBe('function');
+      expect(predicate({ status })).toBe(true);
+    }
+  });
+
+  it('fails the check for a 500 response', () => {
+    httpPostMock.mockReturnValue({ status: 500 });
+
+    testPostPublishing();
+
+    expect(checkMock).toHaveBeenCalledTimes(1);
+    const predicate = checkMock.mock.calls[0][1];
+    expect(typeof predicate).toBe('function');
+    expect(predicate({ status: 500 })).toBe(false);
+  });
+
+  it('is exercised by the default scenario function', () => {
+    httpPostMock.mockReturnValue({ status: 401 });
+
+    loadTest();
+
+    expect(httpPostMock).toHaveBeenCalled();
+    const urls = httpPostMock.mock.calls.map(([url]) => url);
+    expect(urls.some((url) => /\/tiktok\/upload$/.test(url))).toBe(true);
+  });
+});
 
 const DURATION_UNITS = {
   ms: 1,

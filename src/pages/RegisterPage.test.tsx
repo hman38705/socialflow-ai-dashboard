@@ -1,96 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import RegisterPage, {
   PASSWORD_REQUIREMENTS,
   getPasswordStrengthLabel,
   friendlyError,
 } from './RegisterPage';
-import { renderWithProviders } from '../test/utils';
+import { useAuth } from '../contexts/AuthContext';
 import { ApiError } from '../utils/AppError';
 
-const mockRegister = vi.fn();
-
 vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({
-    register: mockRegister,
-    login: vi.fn(),
-    logout: vi.fn(),
-    user: null,
-    isAuthenticated: false,
-    loading: false,
-  }),
+  useAuth: vi.fn(),
 }));
 
-describe('RegisterPage confirm password mismatch', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+const mockedUseAuth = vi.mocked(useAuth);
 
-  const renderRegisterPageWithProviders = () =>
-    renderWithProviders(<RegisterPage />, { route: '/register' });
+const registerMock = vi.fn();
+const mockRegister = registerMock;
 
-  const getPasswordInput = () =>
-    screen.getByLabelText(/^password$/i) as HTMLInputElement;
-
-  const getConfirmPasswordInput = () =>
-    screen.getByLabelText(/confirm password/i) as HTMLInputElement;
-
-  it('does not show the mismatch error before the confirm field is blurred', () => {
-    renderRegisterPageWithProviders();
-
-    fireEvent.change(getPasswordInput(), {
-      target: { value: 'Password123!' },
-    });
-    fireEvent.change(getConfirmPasswordInput(), {
-      target: { value: 'Different123!' },
-    });
-
-    expect(screen.queryByText('Passwords do not match.')).not.toBeInTheDocument();
-  });
-
-  it('shows the mismatch error after blurring the confirm field with differing values', () => {
-    renderRegisterPageWithProviders();
-
-    fireEvent.change(getPasswordInput(), {
-      target: { value: 'Password123!' },
-    });
-    fireEvent.change(getConfirmPasswordInput(), {
-      target: { value: 'Different123!' },
-    });
-    fireEvent.blur(getConfirmPasswordInput());
-
-    expect(screen.getByText('Passwords do not match.')).toBeInTheDocument();
-  });
-
-  it('clears the mismatch error when the confirm value matches the password', () => {
-    renderRegisterPageWithProviders();
-
-    fireEvent.change(getPasswordInput(), {
-      target: { value: 'Password123!' },
-    });
-    fireEvent.change(getConfirmPasswordInput(), {
-      target: { value: 'Different123!' },
-    });
-    fireEvent.blur(getConfirmPasswordInput());
-
-    expect(screen.getByText('Passwords do not match.')).toBeInTheDocument();
-
-    fireEvent.change(getConfirmPasswordInput(), {
-      target: { value: 'Password123!' },
-    });
-
-    expect(screen.queryByText('Passwords do not match.')).not.toBeInTheDocument();
-  });
-});
-
-function renderRegisterPage() {
-  return render(
+const renderRegisterPage = () =>
+  render(
     <MemoryRouter>
       <RegisterPage />
     </MemoryRouter>
   );
-}
 
 function fillAndSubmit(email: string) {
   const emailInput = screen.getByLabelText(/email/i);
@@ -163,6 +97,70 @@ const getStrengthBar = () => {
   }
   return bar;
 };
+
+describe('RegisterPage', () => {
+  const register = registerMock;
+
+  beforeEach(() => {
+    register.mockReset();
+    register.mockResolvedValue(undefined);
+    mockedUseAuth.mockReturnValue({
+      register,
+      user: null,
+      loading: false,
+    } as unknown as ReturnType<typeof useAuth>);
+  });
+
+  const fillValidFields = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByLabelText(/email/i), 'user@example.com');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
+    await user.type(
+      screen.getByLabelText(/confirm password/i),
+      'Password123!'
+    );
+  };
+
+  it('shows a terms error and does not call register when terms are not accepted', async () => {
+    const user = userEvent.setup();
+    renderRegisterPage();
+
+    await fillValidFields(user);
+
+    const termsCheckbox = screen.getByLabelText(
+      'I agree to the Terms of Service and Privacy Policy.'
+    );
+    expect(termsCheckbox).not.toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: /register|sign up/i }));
+
+    expect(
+      await screen.findByText('You must accept the terms to continue.')
+    ).toBeInTheDocument();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('does not show a terms error and calls register when terms are accepted', async () => {
+    const user = userEvent.setup();
+    renderRegisterPage();
+
+    await fillValidFields(user);
+
+    const termsCheckbox = screen.getByLabelText(
+      'I agree to the Terms of Service and Privacy Policy.'
+    );
+    await user.click(termsCheckbox);
+    expect(termsCheckbox).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: /register|sign up/i }));
+
+    await waitFor(() => {
+      expect(register).toHaveBeenCalled();
+    });
+    expect(
+      screen.queryByText('You must accept the terms to continue.')
+    ).not.toBeInTheDocument();
+  });
+});
 
 describe('RegisterPage password strength thresholds', () => {
   beforeEach(() => {

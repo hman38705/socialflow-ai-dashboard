@@ -14,6 +14,27 @@ const mockedGetSearch = vi.mocked(SearchService.getSearch);
 describe('searchClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(SearchService.getSearch).mockReset();
+  });
+
+  it('passes undefined limit when limit is omitted', () => {
+    search('term');
+
+    const getSearch = vi.mocked(SearchService.getSearch);
+    expect(getSearch).toHaveBeenCalledTimes(1);
+    expect(getSearch).toHaveBeenCalledWith({ q: 'term', limit: undefined });
+
+    const call = getSearch.mock.calls[0];
+    expect(Object.keys(call[0])).toContain('limit');
+    expect(call[0].limit).toBeUndefined();
+  });
+
+  it('forwards an explicit limit unchanged', () => {
+    search('term', 25);
+
+    const getSearch = vi.mocked(SearchService.getSearch);
+    expect(getSearch).toHaveBeenCalledTimes(1);
+    expect(getSearch).toHaveBeenCalledWith({ q: 'term', limit: 25 });
   });
 
   it('returns mixed post, media and webhook results unchanged', async () => {
