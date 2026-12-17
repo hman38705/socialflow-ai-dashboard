@@ -4,6 +4,10 @@
  * Prometheus metrics emission (filesPrunedTotal, filesArchivedTotal).
  */
 
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
 // ── mock dataPruningService ───────────────────────────────────────────────────
 const mockRunDataPruning = jest.fn();
 jest.mock('../retention/dataPruningService', () => ({
@@ -16,6 +20,7 @@ const mockFilesArchivedInc = jest.fn();
 jest.mock('../lib/metrics', () => ({
   filesPrunedTotal: { inc: mockFilesPrunedInc },
   filesArchivedTotal: { inc: mockFilesArchivedInc },
+  dataPruningErrorsTotal: { inc: jest.fn() },
 }));
 
 // ── mock OpenTelemetry ────────────────────────────────────────────────────────
@@ -43,10 +48,21 @@ jest.mock('bullmq', () => ({
   }),
 }));
 
-// ── mock alert notifier ───────────────────────────────────────────────────────
+// ── alert notifier spy (passed to real runDataPruning as NotificationManager) ───
 const mockSendAlert = jest.fn();
-jest.mock('../lib/alerts', () => ({
-  sendAlert: mockSendAlert,
+
+// ── mock prisma so service tests never touch a real database ──────────────────
+jest.mock('../lib/prisma', () => ({
+  prisma: {
+    refreshToken: {
+      count: jest.fn().mockResolvedValue(0),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    webhookDelivery: {
+      count: jest.fn().mockResolvedValue(0),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+  },
 }));
 
 // ── mock runtime config ───────────────────────────────────────────────────────
@@ -61,7 +77,7 @@ jest.mock('../lib/logger', () => ({
   createLogger: () => ({ info: jest.fn(), warn: mockLoggerWarn, error: mockLoggerError }),
 }));
 
-import { startDataPruningJob } from '../jobs/dataPruningJob';
+import { startDataPruningJob, stopDataPruningJob } from '../jobs/dataPruningJob';
 
 const baseConfig = {
   enabled: true,
@@ -78,14 +94,27 @@ const baseConfig = {
   missingPathAlertThreshold: 2,
 };
 
+const originalInProcessEnv = process.env.DATA_PRUNING_IN_PROCESS_ENABLED;
+
 // Start the job once to capture the processor; all processor-level tests share it.
 beforeAll(async () => {
+  process.env.DATA_PRUNING_IN_PROCESS_ENABLED = 'true';
   mockGetDataRetentionConfig.mockReturnValue(baseConfig);
   await startDataPruningJob();
 });
 
+afterAll(async () => {
+  await stopDataPruningJob();
+  if (originalInProcessEnv === undefined) {
+    delete process.env.DATA_PRUNING_IN_PROCESS_ENABLED;
+  } else {
+    process.env.DATA_PRUNING_IN_PROCESS_ENABLED = originalInProcessEnv;
+  }
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGetDataRetentionConfig.mockReturnValue(baseConfig);
 });
 
 // ── pruning decision logic ────────────────────────────────────────────────────
@@ -99,8 +128,10 @@ describe('dataPruningJob — pruning decision logic', () => {
     expect(mockQueue.add).not.toHaveBeenCalled();
   });
 
-  it('schedules the job with the configured cron pattern', () => {
-    // Verified against the single queue.add call made in beforeAll
+  it('schedules the job with the configured cron pattern', async () => {
+    await stopDataPruningJob();
+    await startDataPruningJob();
+
     expect(mockQueue.add).toHaveBeenCalledWith(
       'data-pruning-execution',
       {},
@@ -125,7 +156,10 @@ describe('dataPruningJob — pruning decision logic', () => {
     expect(mockRunDataPruning).toHaveBeenCalledTimes(1);
   });
 
-  it('registers completed and failed event listeners on the worker', () => {
+  it('registers completed and failed event listeners on the worker', async () => {
+    await stopDataPruningJob();
+    await startDataPruningJob();
+
     expect(mockWorker.on).toHaveBeenCalledWith('completed', expect.any(Function));
     expect(mockWorker.on).toHaveBeenCalledWith('failed', expect.any(Function));
   });
@@ -188,223 +222,230 @@ describe('dataPruningJob — Prometheus metrics emission', () => {
   });
 });
 
-// ── missing-path policy: ignore ───────────────────────────────────────────────
-describe('dataPruningJob — missing path policy: ignore', () => {
-  it('completes without throwing and without alerting when a retention path is absent', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathPolicy: 'ignore',
-      logsPaths: ['/logs/missing'],
-      analyticsPaths: ['/analytics'],
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-    });
+// ── real service & validateEnv for missing-path policy tests (#1970) ──────────
+const { runDataPruning: realRunDataPruning } = jest.requireActual('../retention/dataPruningService') as typeof import('../retention/dataPruningService');
+const { validateEnv } = jest.requireActual('../config/config') as typeof import('../config/config');
 
-    await expect(capturedProcessor!()).resolves.not.toThrow();
+const baseEnvForValidation: NodeJS.ProcessEnv = {
+  NODE_ENV: 'test',
+  JWT_SECRET: 'ci-test-secret-32-characters-long',
+  JWT_REFRESH_SECRET: 'ci-refresh-secret-32-characters!!',
+  CSRF_SECRET: 'ci-csrf-secret-32-characters-long',
+  DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+  STRIPE_SECRET_KEY: 'sk_test_dummy_key',
+  STRIPE_WEBHOOK_SECRET: 'whsec_dummy_secret',
+  TWITTER_API_KEY: 'test-key',
+  TWITTER_API_SECRET: 'test-secret',
+};
 
-    // No missing-path alert emitted
-    expect(mockSpan.recordException).not.toHaveBeenCalled();
-    expect(mockSpan.setStatus).not.toHaveBeenCalledWith(
-      expect.objectContaining({ code: 2 }),
-    );
+const makeOldFile = (dir: string, filename: string, ageDays: number = 10): string => {
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, filename);
+  fs.writeFileSync(filePath, 'stale-data', 'utf8');
+  const past = new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000);
+  fs.utimesSync(filePath, past, past);
+  return filePath;
+};
 
-    // No pruning attempted for the missing path
-    expect(mockFilesPrunedInc).toHaveBeenCalledWith(0);
-    expect(mockFilesArchivedInc).toHaveBeenCalledWith(0);
+// ── missing-path policy modes & defaults (#1970) ──────────────────────────────
+describe('dataPruningService — missing-path retention policy modes (#1970)', () => {
+  const ENV_KEY = 'DATA_RETENTION_MISSING_PATH_POLICY';
+  const notificationManager = { sendAlert: mockSendAlert };
+
+  it('defaults DATA_RETENTION_MISSING_PATH_POLICY to warn when unset', () => {
+    const parsed = validateEnv(baseEnvForValidation);
+    expect(parsed.DATA_RETENTION_MISSING_PATH_POLICY).toBe('warn');
   });
 
-  it('skips the missing path silently, processes remaining paths, and emits no alert', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathPolicy: 'ignore',
-      logsPaths: ['/logs/missing'],
-      analyticsPaths: ['/analytics'],
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 2,
-      archivedFiles: 1,
-      scannedFiles: 6,
-      errors: [],
-      missingPaths: ['/logs/missing'],
-    });
+  it.each(['warn', 'fail', 'ignore'] as const)(
+    'parses explicit DATA_RETENTION_MISSING_PATH_POLICY=%s override via validateEnv',
+    (mode) => {
+      const parsed = validateEnv({ ...baseEnvForValidation, [ENV_KEY]: mode });
+      expect(parsed.DATA_RETENTION_MISSING_PATH_POLICY).toBe(mode);
+    },
+  );
 
-    await expect(capturedProcessor!()).resolves.toBeUndefined();
+  it.each([
+    {
+      policy: 'warn' as const,
+      shouldReject: false,
+      expectWarn: true,
+      expectError: false,
+      expectAlertCalls: 1,
+      expectDeleted: 1,
+    },
+    {
+      policy: 'fail' as const,
+      shouldReject: true,
+      expectWarn: false,
+      expectError: true,
+      expectAlertCalls: 0,
+      expectDeleted: 0,
+    },
+    {
+      policy: 'ignore' as const,
+      shouldReject: false,
+      expectWarn: false,
+      expectError: false,
+      expectAlertCalls: 0,
+      expectDeleted: 1,
+    },
+  ])(
+    'enforces $policy outcome for a missing retention path',
+    async ({ policy, shouldReject, expectWarn, expectError, expectAlertCalls, expectDeleted }) => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'socialflow-retention-'));
+      try {
+        const missingLogsDir = path.join(tmpRoot, 'missing-logs');
+        const analyticsDir = path.join(tmpRoot, 'analytics');
+        const staleFile = makeOldFile(analyticsDir, 'old-analytics.json', 10);
 
-    // No alert raised for the missing path in ignore mode
-    expect(mockSendAlert).not.toHaveBeenCalled();
+        mockGetDataRetentionConfig.mockReturnValue({
+          ...baseConfig,
+          mode: 'delete',
+          enabled: true,
+          dryRun: false,
+          logsRetentionDays: 1,
+          analyticsRetentionDays: 1,
+          logsPaths: [missingLogsDir],
+          analyticsPaths: [analyticsDir],
+          archiveDirectory: path.join(tmpRoot, 'archive'),
+          missingPathPolicy: policy,
+          missingPathAlertThreshold: 1,
+        });
 
-    // Remaining paths are still processed
-    expect(mockRunDataPruning).toHaveBeenCalledTimes(1);
-    expect(mockFilesPrunedInc).toHaveBeenCalledWith(2);
-    expect(mockFilesArchivedInc).toHaveBeenCalledWith(1);
+        const runPromise = realRunDataPruning(undefined, notificationManager, false);
 
-    // Ignore mode skips silently: no warning/error logged for the missing path
-    expect(mockLoggerWarn).not.toHaveBeenCalled();
-    expect(mockLoggerError).not.toHaveBeenCalled();
+        if (shouldReject) {
+          await expect(runPromise).rejects.toThrow(`Retention path does not exist: ${missingLogsDir}`);
+          expect(fs.existsSync(staleFile)).toBe(true);
+        } else {
+          const summary = await runPromise;
+          expect(summary.deletedFiles).toBe(expectDeleted);
+          expect(summary.byCategory.logs.missingPaths).toEqual([missingLogsDir]);
+          expect(fs.existsSync(staleFile)).toBe(expectDeleted === 0);
+        }
+
+        if (expectWarn) {
+          expect(mockLoggerWarn).toHaveBeenCalledWith(
+            'Retention path does not exist, skipping target',
+            expect.objectContaining({ category: 'logs', path: missingLogsDir }),
+          );
+        } else {
+          expect(mockLoggerWarn).not.toHaveBeenCalled();
+        }
+
+        if (expectError) {
+          expect(mockLoggerError).toHaveBeenCalledWith(
+            `Retention path does not exist: ${missingLogsDir}`,
+            expect.objectContaining({ category: 'logs', path: missingLogsDir }),
+          );
+        } else {
+          expect(mockLoggerError).not.toHaveBeenCalled();
+        }
+
+        expect(mockSendAlert).toHaveBeenCalledTimes(expectAlertCalls);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
+// ── missing-path alert threshold boundary ─────────────────────────────────────
+describe('dataPruningService — missing-path alert threshold (#1970)', () => {
+  const notificationManager = { sendAlert: mockSendAlert };
+
+  it('does not send an alert when missing paths (1) are one below threshold (2)', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'socialflow-threshold-'));
+    try {
+      const missingLogs = path.join(tmpRoot, 'missing-logs');
+      const existingAnalytics = path.join(tmpRoot, 'analytics');
+      fs.mkdirSync(existingAnalytics, { recursive: true });
+
+      mockGetDataRetentionConfig.mockReturnValue({
+        ...baseConfig,
+        mode: 'delete',
+        enabled: true,
+        logsPaths: [missingLogs],
+        analyticsPaths: [existingAnalytics],
+        missingPathPolicy: 'warn',
+        missingPathAlertThreshold: 2,
+      });
+
+      await realRunDataPruning(undefined, notificationManager, false);
+
+      expect(mockSendAlert).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('sends exactly one alert with missing paths when count meets threshold (2 === 2)', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'socialflow-threshold-'));
+    try {
+      const missingLogs = path.join(tmpRoot, 'missing-logs');
+      const missingAnalytics = path.join(tmpRoot, 'missing-analytics');
+
+      mockGetDataRetentionConfig.mockReturnValue({
+        ...baseConfig,
+        mode: 'delete',
+        enabled: true,
+        logsPaths: [missingLogs],
+        analyticsPaths: [missingAnalytics],
+        missingPathPolicy: 'warn',
+        missingPathAlertThreshold: 2,
+      });
+
+      await realRunDataPruning(undefined, notificationManager, false);
+
+      expect(mockSendAlert).toHaveBeenCalledTimes(1);
+      const alert = mockSendAlert.mock.calls[0][0];
+      expect(alert.details.missingPaths).toContain(missingLogs);
+      expect(alert.details.missingPaths).toContain(missingAnalytics);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('resets the missing-path count per run rather than accumulating across runs', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'socialflow-threshold-'));
+    try {
+      const missingLogs = path.join(tmpRoot, 'missing-logs');
+      const existingAnalytics = path.join(tmpRoot, 'analytics');
+      fs.mkdirSync(existingAnalytics, { recursive: true });
+
+      mockGetDataRetentionConfig.mockReturnValue({
+        ...baseConfig,
+        mode: 'delete',
+        enabled: true,
+        logsPaths: [missingLogs],
+        analyticsPaths: [existingAnalytics],
+        missingPathPolicy: 'warn',
+        missingPathAlertThreshold: 2,
+      });
+
+      await realRunDataPruning(undefined, notificationManager, false);
+      await realRunDataPruning(undefined, notificationManager, false);
+
+      expect(mockSendAlert).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });
 
-// ── missing-path policy: fail ─────────────────────────────────────────────────
-describe('dataPruningJob — missing path policy: fail', () => {
-  it('reports failure on the span when a retention path is missing', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathPolicy: 'fail',
-      logsPaths: ['/logs/missing'],
-      analyticsPaths: ['/analytics'],
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-      missingPaths: ['/logs/missing'],
-    });
-
-    await capturedProcessor!();
-
-    // The job must not silently continue: the span is marked as failed.
-    expect(mockSpan.setStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 2 }), // SpanStatusCode.ERROR
-    );
-  });
-
-  it('rejects rather than silently continuing when runDataPruning reports a missing path', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathPolicy: 'fail',
-      logsPaths: ['/logs/missing'],
-      analyticsPaths: ['/analytics'],
-    });
-    const missingPathError = new Error('retention path missing: /logs/missing');
+// ── dataPruningJob failure path propagates rejection ───────────────────────────
+describe('dataPruningJob — missing-path failure propagation', () => {
+  it('records exception and marks span ERROR when runDataPruning rejects', async () => {
+    const missingPathError = new Error('Retention path does not exist: /logs/missing');
     mockRunDataPruning.mockRejectedValue(missingPathError);
 
-    await expect(capturedProcessor!()).rejects.toThrow('retention path missing');
+    await expect(capturedProcessor!()).rejects.toThrow('Retention path does not exist');
 
     expect(mockSpan.recordException).toHaveBeenCalledWith(missingPathError);
     expect(mockSpan.setStatus).toHaveBeenCalledWith(
       expect.objectContaining({ code: 2 }), // SpanStatusCode.ERROR
     );
-  });
-
-  it('sends exactly one alert when the missing-path count reaches the threshold', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathPolicy: 'fail',
-      missingPathAlertThreshold: 2,
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-      missingPaths: ['/logs', '/analytics'],
-    });
-
-    await capturedProcessor!();
-
-    expect(mockSendAlert).toHaveBeenCalledTimes(1);
-  });
-});
-
-// ── missing-path policy: warn ─────────────────────────────────────────────────
-describe('dataPruningJob — missing path policy: warn', () => {
-  it('completes, logs the missing path, increments the threshold counter and skips pruning', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathPolicy: 'warn',
-      missingPathAlertThreshold: 1,
-      logsPaths: ['/logs/missing'],
-      analyticsPaths: ['/analytics'],
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-      missingPaths: ['/logs/missing'],
-    });
-
-    await expect(capturedProcessor!()).resolves.not.toThrow();
-
-    // Missing path is logged as a warning
-    expect(mockLoggerWarn).toHaveBeenCalled();
-    const warnSerialized = JSON.stringify(mockLoggerWarn.mock.calls);
-    expect(warnSerialized).toContain('/logs/missing');
-
-    // Alert threshold counter increments: one missing path meets threshold of 1
-    expect(mockSendAlert).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(mockSendAlert.mock.calls[0][0])).toContain('/logs/missing');
-
-    // No deletion or archival attempted for the missing path
-    expect(mockFilesPrunedInc).toHaveBeenCalledWith(0);
-    expect(mockFilesArchivedInc).toHaveBeenCalledWith(0);
-  });
-});
-
-// ── missing-path alert threshold ──────────────────────────────────────────────
-describe('dataPruningJob — missing-path alert threshold', () => {
-  it('does not send an alert when the missing-path count is below the threshold', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathAlertThreshold: 3,
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-      missingPaths: ['/logs', '/analytics'],
-    });
-
-    await capturedProcessor!();
-
-    expect(mockSendAlert).not.toHaveBeenCalled();
-  });
-
-  it('sends exactly one alert when the missing-path count meets the threshold', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathAlertThreshold: 2,
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-      missingPaths: ['/logs', '/analytics'],
-    });
-
-    await capturedProcessor!();
-
-    expect(mockSendAlert).toHaveBeenCalledTimes(1);
-  });
-
-  it('includes the missing paths in the alert payload', async () => {
-    mockGetDataRetentionConfig.mockReturnValue({
-      ...baseConfig,
-      missingPathAlertThreshold: 2,
-    });
-    mockRunDataPruning.mockResolvedValue({
-      deletedFiles: 0,
-      archivedFiles: 0,
-      scannedFiles: 0,
-      errors: [],
-      missingPaths: ['/logs', '/analytics', '/archive'],
-    });
-
-    await capturedProcessor!();
-
-    expect(mockSendAlert).toHaveBeenCalledTimes(1);
-    const payload = mockSendAlert.mock.calls[0][0];
-    const serialized = JSON.stringify(payload);
-    expect(serialized).toContain('/logs');
-    expect(serialized).toContain('/analytics');
-    expect(serialized).toContain('/archive');
   });
 });
 
