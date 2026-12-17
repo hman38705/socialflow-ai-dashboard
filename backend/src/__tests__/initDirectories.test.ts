@@ -1,48 +1,54 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import path from 'path';
 
-jest.mock('fs/promises', () => ({
+const mkdirMock = vi.fn();
+const loggerErrorMock = vi.fn();
+const loggerInfoMock = vi.fn();
+const loggerWarnMock = vi.fn();
+const loggerDebugMock = vi.fn();
+
+vi.mock('fs/promises', () => ({
   __esModule: true,
-  default: { mkdir: jest.fn() },
+  default: { mkdir: (...args: unknown[]) => mkdirMock(...args) },
+  mkdir: (...args: unknown[]) => mkdirMock(...args),
 }));
 
-const mockLogger = {
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
-  debug: jest.fn(),
-};
-
-jest.mock('../lib/logger', () => ({
-  createLogger: () => mockLogger,
+vi.mock('../shared/lib/logger', () => ({
+  createLogger: () => ({
+    info: (...args: unknown[]) => loggerInfoMock(...args),
+    warn: (...args: unknown[]) => loggerWarnMock(...args),
+    error: (...args: unknown[]) => loggerErrorMock(...args),
+    debug: (...args: unknown[]) => loggerDebugMock(...args),
+  }),
 }));
 
-import fs from 'fs/promises';
 import { initDirectories } from '../shared/utils/initDirectories';
-
-const mockMkdir = fs.mkdir as unknown as jest.Mock;
 
 describe('initDirectories', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mkdirMock.mockReset();
+    loggerErrorMock.mockReset();
+    loggerInfoMock.mockReset();
+    loggerWarnMock.mockReset();
+    loggerDebugMock.mockReset();
+    mkdirMock.mockResolvedValue(undefined);
   });
 
   it('creates the uploads directories in the documented order', async () => {
-    mockMkdir.mockResolvedValue(undefined);
-
     await initDirectories();
 
     const expectedDirs = ['videos', 'transcoded', 'tts'].map((dir) =>
       path.join(process.cwd(), 'uploads', dir)
     );
 
-    expect(mockMkdir).toHaveBeenCalledTimes(3);
+    expect(mkdirMock).toHaveBeenCalledTimes(3);
     expectedDirs.forEach((dir) => {
-      expect(mockMkdir).toHaveBeenCalledWith(dir, { recursive: true });
+      expect(mkdirMock).toHaveBeenCalledWith(dir, { recursive: true });
     });
 
     const order = expectedDirs.map((dir) => {
-      const call = mockMkdir.mock.calls.findIndex((args) => args[0] === dir);
-      return mockMkdir.mock.invocationCallOrder[call];
+      const call = mkdirMock.mock.calls.findIndex((args) => args[0] === dir);
+      return mkdirMock.mock.invocationCallOrder[call];
     });
 
     expect(order[0]).toBeLessThan(order[1]);
@@ -53,30 +59,37 @@ describe('initDirectories', () => {
     const error = new Error('permission denied');
     const failingDir = path.join(process.cwd(), 'uploads', 'videos');
 
-    mockMkdir.mockImplementation((dir: string) => {
+    mkdirMock.mockImplementation((dir: string) => {
       if (dir === failingDir) {
         return Promise.reject(error);
       }
       return Promise.resolve(undefined);
     });
 
-    await initDirectories();
+    await expect(initDirectories()).resolves.toBeUndefined();
 
-    expect(mockLogger.error).toHaveBeenCalled();
-    const errorCall = mockLogger.error.mock.calls.find((args) =>
+    expect(loggerErrorMock).toHaveBeenCalled();
+    const errorCall = loggerErrorMock.mock.calls.find((args) =>
       args.some((arg) => typeof arg === 'string' && arg.includes(failingDir))
     );
     expect(errorCall).toBeDefined();
     expect(errorCall).toContain(error);
 
-    expect(mockMkdir).toHaveBeenCalledTimes(3);
-    expect(mockMkdir).toHaveBeenCalledWith(
+    expect(mkdirMock).toHaveBeenCalledTimes(3);
+    expect(mkdirMock).toHaveBeenCalledWith(
       path.join(process.cwd(), 'uploads', 'transcoded'),
       { recursive: true }
     );
-    expect(mockMkdir).toHaveBeenCalledWith(
+    expect(mkdirMock).toHaveBeenCalledWith(
       path.join(process.cwd(), 'uploads', 'tts'),
       { recursive: true }
     );
+  });
+
+  it('logs an error and does not throw when mkdir fails', async () => {
+    mkdirMock.mockRejectedValue(new Error('permission denied'));
+
+    await expect(initDirectories()).resolves.toBeUndefined();
+    expect(loggerErrorMock).toHaveBeenCalled();
   });
 });
