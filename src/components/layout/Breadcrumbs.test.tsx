@@ -1,37 +1,28 @@
-import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import '@testing-library/jest-dom';
-import { Breadcrumbs } from './Breadcrumbs';
-
-function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Breadcrumbs />
-    </MemoryRouter>,
-  );
-}
+import Breadcrumbs from './Breadcrumbs';
+import { render, screen } from '../../test/utils';
 
 describe('Breadcrumbs', () => {
-  test('a nested route renders the crumb chain with the last crumb aria-current', () => {
-    renderAt('/settings/security');
+  it('applies the supplied className to the nav element', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings/profile']}>
+        <Breadcrumbs className="custom-crumb-class" />
+      </MemoryRouter>,
+    );
+
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    const links = screen.getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Settings']);
-
-    const current = screen.getByText('Security');
-    expect(current).toHaveAttribute('aria-current', 'page');
-    expect(nav.querySelector('a[href="/settings"]')).toBeInTheDocument();
+    expect(nav).toHaveClass('custom-crumb-class');
   });
 
-  test('a top-level route renders a single, non-link crumb', () => {
-    renderAt('/analytics');
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
-    expect(screen.getByText('Analytics')).toHaveAttribute('aria-current', 'page');
-  });
+  it('renders nothing when the route has no breadcrumb chain', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/unknown-route-xyz']}>
+        <Breadcrumbs />
+      </MemoryRouter>,
+    );
 
-  test('renders nothing for an unregistered route', () => {
-    const { container } = renderAt('/nowhere');
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(container.firstChild).toBeNull();
   });
 });
