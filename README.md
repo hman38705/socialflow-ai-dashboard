@@ -285,7 +285,7 @@ Safe validation should start with `DATA_RETENTION_MODE=archive` and `DATA_PRUNIN
 
 Full end-to-end runbook (targets, defaults, operational expectations, dry-run workflow, rollback/recovery):
 
-- `backend/docs/retention-pruning-policy.md`
+- [backend/docs/retention-pruning-policy.md](backend/docs/retention-pruning-policy.md)
 
 ---
 
