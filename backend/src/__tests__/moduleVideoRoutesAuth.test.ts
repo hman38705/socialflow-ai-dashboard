@@ -60,4 +60,24 @@ describe('module-tree /video routes auth', () => {
     expect((await request(app).delete('/video/job/job-1').set(other)).status).toBe(404);
     expect((await request(app).delete('/video/job/job-1').set(owner)).status).toBe(200);
   });
+
+  it('returns 202 with jobId and status on upload and exposes the job to the owner', async () => {
+    const owner = { 'x-test-user': 'u3' };
+    const res = await request(app)
+      .post('/video/upload')
+      .set(owner)
+      .attach('video', Buffer.from('x'), { filename: 'a.mp4', contentType: 'video/mp4' });
+
+    expect(res.status).toBe(202);
+    expect(typeof res.body.jobId).toBe('string');
+    expect(res.body.jobId.length).toBeGreaterThan(0);
+    expect(res.body.status).toBeDefined();
+
+    const jobRes = await request(app).get(`/video/job/${res.body.jobId}`).set(owner);
+    expect(jobRes.status).toBe(200);
+
+    const listRes = await request(app).get('/video/jobs').set(owner);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.jobs.map((j: any) => j.id)).toContain(res.body.jobId);
+  });
 });

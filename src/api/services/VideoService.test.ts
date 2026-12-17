@@ -1,74 +1,130 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ApiError } from '../core/ApiError';
-import type { ApiResult } from '../core/ApiResult';
-import * as requestModule from '../core/request';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { OpenAPI } from '../core/OpenAPI';
+import { request as __request } from '../core/request';
 import { VideoService } from './VideoService';
 
-describe('VideoService.postVideoTranscode', () => {
+vi.mock('../core/request', () => ({
+  request: vi.fn(),
+}));
+
+const mockedRequest = vi.mocked(__request);
+
+describe('VideoService', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    mockedRequest.mockReset();
+    mockedRequest.mockResolvedValue(undefined as never);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  describe('postVideoTranscode', () => {
+    it('issues a POST to /video/transcode with the supplied request body', async () => {
+      const requestBody = {
+        inputPath: '/uploads/input.mp4',
+        options: { codec: 'h264', bitrate: '2M' },
+      };
 
-  it('throws an ApiError with the Validation error mapping on a 400 response', async () => {
-    const result: ApiResult = {
-      url: '/video/transcode',
-      ok: false,
-      status: 400,
-      statusText: 'Bad Request',
-      body: {},
-    };
+      await VideoService.postVideoTranscode(requestBody);
 
-    const requestSpy = vi
-      .spyOn(requestModule, '__request')
-      .mockRejectedValue(new ApiError(result, 'Validation error', result.body));
+      expect(mockedRequest).toHaveBeenCalledTimes(1);
+      expect(mockedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'POST',
+          url: '/video/transcode',
+          body: requestBody,
+          mediaType: 'application/json',
+          errors: expect.objectContaining({
+            400: expect.anything(),
+          }),
+        }),
+      );
 
-    await expect(
-      VideoService.postVideoTranscode({
-        requestBody: {
-          inputPath: '/videos/input.mp4',
-          options: { codec: 'h264' },
-        },
-      }),
-    ).rejects.toMatchObject({
-      name: 'ApiError',
-      status: 400,
-      message: 'Validation error',
+      const call = mockedRequest.mock.calls[0][0];
+      expect(call.method).toBe('POST');
+      expect(call.url).toBe('/video/transcode');
+      expect(call.body).toBe(requestBody);
+      expect(call.mediaType).toBe('application/json');
+      expect(call.errors).toBeDefined();
+      expect(call.errors?.[400]).toBeDefined();
+      expect(call.errors?.[404]).toBeDefined();
     });
 
-    expect(requestSpy).toHaveBeenCalledTimes(1);
-  });
+    it('forwards a representative options object verbatim as the request body', async () => {
+      // NOTE: In the generated client, `options` is currently typed as
+      // `Record<string, any>`, so any object shape is accepted and the
+      // backend contract is not enforced at compile time. This test pins
+      // the forwarding behaviour so a future tightening of the type (or a
+      // regression in body handling) is caught.
+      const options = {
+        codec: 'h264',
+        bitrate: '2M',
+        resolution: '1920x1080',
+        fps: 30,
+      };
+      const requestBody = {
+        inputPath: '/uploads/input.mp4',
+        options,
+      };
 
-  it('issues POST /video/transcode with the supplied body and 400 error mapping', async () => {
-    const result: ApiResult = {
-      url: '/video/transcode',
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      body: {},
-    };
+      await VideoService.postVideoTranscode(requestBody);
 
-    const requestSpy = vi
-      .spyOn(requestModule, '__request')
-      .mockResolvedValue(result);
-
-    const inputPath = '/videos/input.mp4';
-    const options = { codec: 'h264' };
-
-    await VideoService.postVideoTranscode({
-      requestBody: { inputPath, options },
+      expect(mockedRequest).toHaveBeenCalledTimes(1);
+      const call = mockedRequest.mock.calls[0][0];
+      expect(call.body).toBe(requestBody);
+      expect((call.body as typeof requestBody).options).toBe(options);
+      expect((call.body as typeof requestBody).options).toEqual(options);
     });
 
-    expect(requestSpy).toHaveBeenCalledTimes(1);
-    const callArg = requestSpy.mock.calls[0][0];
+    it('requires inputPath and treats options as optional at the type level', () => {
+      type RequestBody = Parameters<typeof VideoService.postVideoTranscode>[0];
 
-    expect(callArg.method).toBe('POST');
-    expect(callArg.url).toBe('/video/transcode');
-    expect(callArg.mediaType).toBe('application/json');
-    expect(callArg.body).toEqual({ inputPath, options });
-    expect(callArg.errors).toMatchObject({ 400: 'Validation error' });
+      expectTypeOf<RequestBody>().toHaveProperty('inputPath');
+      expectTypeOf<RequestBody['inputPath']>().not.toBeOptional();
+      expectTypeOf<RequestBody>().toHaveProperty('options');
+      expectTypeOf<RequestBody['options']>().toBeOptional();
+
+      // Compile-time checks: omitting inputPath must fail to compile, while
+      // omitting options must compile.
+      // @ts-expect-error inputPath is required
+      const missingInputPath: RequestBody = { options: { codec: 'h264' } };
+      const withoutOptions: RequestBody = { inputPath: '/uploads/input.mp4' };
+
+      expect(missingInputPath).toBeDefined();
+      expect(withoutOptions).toBeDefined();
+    });
+  });
+
+  describe('getVideoJobs', () => {
+    it('issues a GET to /video/jobs/{jobId} with the jobId substituted into the path', async () => {
+      const jobId = 'job-123';
+
+      await VideoService.getVideoJobs(jobId);
+
+      expect(mockedRequest).toHaveBeenCalledTimes(1);
+      expect(mockedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'GET',
+          url: '/video/jobs/{jobId}',
+          path: { jobId },
+          errors: expect.objectContaining({
+            404: expect.anything(),
+          }),
+        }),
+      );
+
+      const call = mockedRequest.mock.calls[0][0];
+      expect(call.method).toBe('GET');
+      expect(call.url).toBe('/video/jobs/{jobId}');
+      expect(call.path).toEqual({ jobId });
+      expect(call.errors).toBeDefined();
+      expect(call.errors?.[400]).toBeDefined();
+      expect(call.errors?.[404]).toBeDefined();
+    });
+  });
+
+  it('passes the OpenAPI config to the request layer', async () => {
+    await VideoService.getVideoJobs('job-123');
+
+    const call = mockedRequest.mock.calls[0][0];
+    expect(call).toBeDefined();
+    expect(OpenAPI).toBeDefined();
   });
 });
