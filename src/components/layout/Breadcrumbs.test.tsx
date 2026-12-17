@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { screen } from '@testing-library/react';
-import { renderWithProviders } from '../../test/utils';
-import { Breadcrumbs } from './Breadcrumbs';
+import Breadcrumbs from './Breadcrumbs';
+import { render, renderWithProviders } from '../../test/utils';
 import { crumbChain } from '../../config/routes';
 
 describe('Breadcrumbs', () => {
+  it('applies the supplied className to the nav element', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings/profile']}>
+        <Breadcrumbs className="custom-crumb-class" />
+      </MemoryRouter>,
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav).toHaveClass('custom-crumb-class');
+  });
+
+  it('renders nothing when the route has no breadcrumb chain', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/unknown-route-xyz']}>
+        <Breadcrumbs />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(container.firstChild).toBeNull();
+  });
+
   it('renders the crumb sequence for a nested route with unique keys', () => {
     const path = '/settings/profile';
     const expectedChain = crumbChain(path);
