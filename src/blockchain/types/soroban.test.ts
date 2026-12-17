@@ -1,12 +1,13 @@
 import { describe, expect, it, expectTypeOf } from 'vitest';
 import { xdr } from '@stellar/stellar-sdk';
-import type {
+import {
+  ContractCallType,
   ContractInvocationParams,
-  SorobanConfig,
   ContractSimulationResult,
   ContractInvocationResult,
   WasmDeploymentResult,
 } from './soroban';
+import type { SorobanConfig } from './soroban';
 
 type AssertRequired<T, K extends keyof T> = {} extends Pick<T, K> ? never : true;
 
@@ -38,6 +39,58 @@ describe('ContractInvocationParams', () => {
     expect(params.contractId).toBe('CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC');
     expect(params.method).toBe('transfer');
     expect(params.args).toEqual([]);
+  });
+});
+
+describe('ContractCallType', () => {
+  it('has the expected string values', () => {
+    expect(ContractCallType.READ_ONLY).toBe('READ_ONLY');
+    expect(ContractCallType.STATE_CHANGING).toBe('STATE_CHANGING');
+  });
+
+  it('has distinct values', () => {
+    expect(ContractCallType.READ_ONLY).not.toBe(ContractCallType.STATE_CHANGING);
+  });
+
+  it('exposes exactly the expected keys and values', () => {
+    const keys = Object.keys(ContractCallType).filter((key) =>
+      Number.isNaN(Number(key)),
+    );
+    const values = keys.map(
+      (key) => ContractCallType[key as keyof typeof ContractCallType],
+    );
+
+    expect(keys.sort()).toEqual(['READ_ONLY', 'STATE_CHANGING']);
+    expect(values.sort()).toEqual(['READ_ONLY', 'STATE_CHANGING']);
+  });
+
+  it('can be used as an exhaustive discriminant over ContractInvocationParams', () => {
+    type ParamsWithCallType = ContractInvocationParams & {
+      callType: ContractCallType;
+    };
+
+    const describeCall = (params: ParamsWithCallType): string => {
+      switch (params.callType) {
+        case ContractCallType.READ_ONLY:
+          return 'simulate';
+        case ContractCallType.STATE_CHANGING:
+          return 'submit';
+        default: {
+          const exhaustiveCheck: never = params.callType;
+          throw new Error(`Unexpected call type: ${String(exhaustiveCheck)}`);
+        }
+      }
+    };
+
+    const readOnlyParams = {
+      callType: ContractCallType.READ_ONLY,
+    } as ParamsWithCallType;
+    const stateChangingParams = {
+      callType: ContractCallType.STATE_CHANGING,
+    } as ParamsWithCallType;
+
+    expect(describeCall(readOnlyParams)).toBe('simulate');
+    expect(describeCall(stateChangingParams)).toBe('submit');
   });
 });
 
