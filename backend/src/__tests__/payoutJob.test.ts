@@ -95,6 +95,7 @@ jest.mock('../utils/LockService', () => ({
 
 import { LockService } from '../utils/LockService';
 import { processPayoutJob } from '../jobs/payoutJob';
+import { payoutJobFailedTotal } from '../lib/metrics';
 
 const withLock = LockService.withLock as jest.Mock;
 
@@ -164,6 +165,30 @@ describe('processPayoutJob – missing groupId validation (issue #2222)', () => 
     );
 
     expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+    expect(withLock).not.toHaveBeenCalled();
+  });
+});
+
+describe('processPayoutJob – missing currency validation (issue #2230)', () => {
+  beforeEach(() => {
+    withLock.mockClear();
+    jest.spyOn(payoutJobFailedTotal, 'inc').mockImplementation(() => undefined as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('fails with missing-fields error and does not persist or submit a payout', async () => {
+    const { prisma } = require('../lib/prisma');
+    const job = makePayoutJob();
+    delete (job.data as Partial<PayoutJobData>).currency;
+
+    await expect(processPayoutJob(job)).rejects.toThrow(/Missing required payout fields/);
+
+    expect(payoutJobFailedTotal.inc).toHaveBeenCalled();
+    expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.payoutTransaction.update).not.toHaveBeenCalled();
     expect(withLock).not.toHaveBeenCalled();
   });
 });

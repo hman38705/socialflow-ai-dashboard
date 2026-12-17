@@ -2,7 +2,11 @@
  * #1118 — Unit tests for redactSensitiveFields
  * PII field masking, nested traversal, array handling, allowlist passthrough, immutability
  */
-import { redactSensitiveFields, REDACTED_FIELDS } from '../utils/redactSensitiveFields';
+import {
+  redactSensitiveFields,
+  redactUrlQueryParams,
+  REDACTED_FIELDS,
+} from '../utils/redactSensitiveFields';
 
 describe('redactSensitiveFields', () => {
   // ── Top-level denylist fields ─────────────────────────────────────────────
@@ -263,6 +267,37 @@ describe('redactSensitiveFields', () => {
       const input = { a: 1, b: 'hello', c: { d: true } };
       const output = redactSensitiveFields(input);
       expect(output).toEqual(input);
+    });
+  });
+
+  // ── URL query redaction ───────────────────────────────────────────────────
+  describe('redactUrlQueryParams', () => {
+    it('preserves the fragment verbatim when redacting a full URL', () => {
+      const url = 'https://example.com/api/items?token=abc123&page=2#section-1';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api/items?token=[REDACTED]&page=2#section-1');
+      expect(output.endsWith('#section-1')).toBe(true);
+    });
+
+    it('preserves non-sensitive query params and their ordering in a full URL', () => {
+      const url = 'https://example.com/search?page=2&token=abc123&sort=asc&limit=10#results';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe(
+        'https://example.com/search?page=2&token=[REDACTED]&sort=asc&limit=10#results'
+      );
+    });
+
+    it('preserves the fragment verbatim for a bare request target', () => {
+      const target = '/path?token=abc&page=2#section';
+      const output = redactUrlQueryParams(target);
+      expect(output).toBe('/path?token=[REDACTED]&page=2#section');
+      expect(output.endsWith('#section')).toBe(true);
+    });
+
+    it('preserves non-sensitive params and ordering for a bare request target', () => {
+      const target = '/path?page=2&token=abc&sort=asc#section';
+      const output = redactUrlQueryParams(target);
+      expect(output).toBe('/path?page=2&token=[REDACTED]&sort=asc#section');
     });
   });
 });

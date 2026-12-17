@@ -19,4 +19,37 @@ describe('swaggerSpec', () => {
       expect(spec.components.schemas).toHaveProperty(name);
     }
   });
+
+  it('documents validation constraints and 400 responses on admin routes (#1975)', () => {
+    const spec = swaggerSpec as any;
+
+    const retry = spec.paths['/admin/jobs/retry'].post;
+    expect(retry.requestBody.content['application/json'].schema.properties.limit).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      maximum: 1000,
+      default: 100,
+    });
+    expect(retry.requestBody.content['application/json'].schema.properties.dryRun.type).toBe('boolean');
+    expect(retry.requestBody.content['application/json'].schema.properties.dryRun.description).toBeTruthy();
+    expect(retry.responses['400']).toBeDefined();
+
+    const cacheClear = spec.paths['/admin/cache/clear'].post;
+    expect(cacheClear.requestBody.content['application/json'].schema.properties.batchSize).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      maximum: 1000,
+      default: 100,
+    });
+    expect(cacheClear.requestBody.content['application/json'].schema.properties.dryRun.type).toBe('boolean');
+    expect(cacheClear.requestBody.content['application/json'].schema.properties.dryRun.description).toBeTruthy();
+    expect(cacheClear.responses['400']).toBeDefined();
+
+    const migrationsRun = spec.paths['/admin/migrations/run'].post;
+    expect(migrationsRun.requestBody.content['application/json'].schema.properties.dryRun.type).toBe('boolean');
+    expect(migrationsRun.requestBody.content['application/json'].schema.properties.dryRun.description).toBeTruthy();
+    expect(migrationsRun.requestBody.content['application/json'].schema.properties.force.type).toBe('boolean');
+    expect(migrationsRun.requestBody.content['application/json'].schema.properties.force.description).toBeTruthy();
+    expect(migrationsRun.responses['400']).toBeDefined();
+  });
 });

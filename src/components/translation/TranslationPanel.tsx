@@ -26,10 +26,21 @@ const RTL_LANGUAGES = new Set([
   'syr',
 ]);
 
-function isRtlLanguage(langCode: string): boolean {
+export function isRtlLanguage(langCode: string): boolean {
   if (!langCode || langCode === 'auto') return false;
   const baseCode = langCode.toLowerCase().split('-')[0];
   return RTL_LANGUAGES.has(baseCode);
+}
+
+export function filterLanguages(languages: SupportedLanguage[], query: string): SupportedLanguage[] {
+  const normalizedQuery = query.toLowerCase().trim();
+  if (!normalizedQuery) return languages;
+  return languages.filter(
+    (lang) =>
+      lang.name.toLowerCase().includes(normalizedQuery) ||
+      lang.nativeName.toLowerCase().includes(normalizedQuery) ||
+      lang.code.toLowerCase().includes(normalizedQuery),
+  );
 }
 
 const MaterialIcon: React.FC<{ name: string; className?: string }> = ({ name, className = '' }) => (
@@ -69,16 +80,10 @@ const LanguageCombobox: React.FC<LanguageComboboxProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const filteredLanguages = useMemo(() => {
-    const query = searchQuery.toLowerCase().trim();
-    if (!query) return languages;
-    return languages.filter(
-      (lang) =>
-        lang.name.toLowerCase().includes(query) ||
-        lang.nativeName.toLowerCase().includes(query) ||
-        lang.code.toLowerCase().includes(query),
-    );
-  }, [languages, searchQuery]);
+  const filteredLanguages = useMemo(
+    () => filterLanguages(languages, searchQuery),
+    [languages, searchQuery],
+  );
 
   const selectedLang =
     selectedCode === 'auto' ? null : languages.find((l) => l.code === selectedCode);

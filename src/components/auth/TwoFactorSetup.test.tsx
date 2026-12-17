@@ -1,25 +1,42 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/utils';
 import TwoFactorSetup from './TwoFactorSetup';
 
 const SECRET = 'JBSWY3DPEHPK3PXP';
 
+const setupResponse = {
+  secret: SECRET,
+  qrCodeDataUrl: 'data:image/png;base64,ZmFrZS1xci1jb2Rl',
+  recoveryCodes: ['AAAA-BBBB', 'CCCC-DDDD', 'EEEE-FFFF'],
+};
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function jsonResponse(body: unknown, ok = true, status = 200) {
+  return {
+    ok,
+    status,
+    json: vi.fn().mockResolvedValue(body),
+    text: vi.fn().mockResolvedValue(JSON.stringify(body)),
+  } as unknown as Response;
+}
+
 describe('TwoFactorSetup secret reveal toggle', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
   beforeEach(() => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          secret: SECRET,
-          qrCodeDataUrl: 'data:image/png;base64,abc',
-          recoveryCodes: ['code-1', 'code-2'],
-        }),
-      })
-    );
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
   });
 
   afterEach(() => {
@@ -28,6 +45,16 @@ describe('TwoFactorSetup secret reveal toggle', () => {
   });
 
   it('hides the manual secret by default', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        secret: SECRET,
+        qrCodeDataUrl: 'data:image/png;base64,abc',
+        recoveryCodes: ['code-1', 'code-2'],
+      }),
+    });
+
     renderWithProviders(
       <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />
     );
@@ -38,6 +65,16 @@ describe('TwoFactorSetup secret reveal toggle', () => {
   });
 
   it('reveals and re-hides the manual secret when toggling', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        secret: SECRET,
+        qrCodeDataUrl: 'data:image/png;base64,abc',
+        recoveryCodes: ['code-1', 'code-2'],
+      }),
+    });
+
     const user = userEvent.setup();
 
     renderWithProviders(
@@ -60,6 +97,89 @@ describe('TwoFactorSetup secret reveal toggle', () => {
       expect(screen.getByTestId('manual-secret').textContent).not.toContain(
         SECRET
       );
+    });
+  });
+
+  async function advanceToVerifyStep(verifyDeferred: ReturnType<typeof createDeferred<Response>>) {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/auth/2fa/setup')) {
+        return Promise.resolve(jsonResponse(setupResponse));
+      }
+      if (url.includes('/api/auth/2fa/verify-setup')) {
+        return verifyDeferred.promise;
+      }
+      return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
+    });
+
+    render(<TwoFactorSetup />);
+
+    // Advance to the verify step (component may auto-request setup on mount or via a button).
+    const startButton =
+      screen.queryByRole('button', { name: /set up|begin|start|continue|next/i }) ??
+      screen.queryByTestId('btn-start-setup');
+
+    if (startButton) {
+      fireEvent.click(startButton);
+    }
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-verify-submit')).toBeInTheDocument();
+    });
+
+    const codeInput =
+      screen.queryByTestId('input-verify-code') ??
+      screen.queryByLabelText(/code/i) ??
+      screen.queryByRole('textbox');
+
+    expect(codeInput).toBeTruthy();
+    fireEvent.change(codeInput as HTMLElement, { target: { value: '123456' } });
+  }
+
+  it('disables the verify button while the verify-setup request is pending and re-enables after it resolves', async () => {
+    const verifyDeferred = createDeferred<Response>();
+    await advanceToVerifyStep(verifyDeferred);
+
+    const verifyButton = screen.getByTestId('btn-verify-submit') as HTMLButtonElement;
+    expect(verifyButton).not.toBeDisabled();
+
+    fireEvent.click(verifyButton);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-verify-submit')).toBeDisabled();
+    });
+
+    verifyDeferred.resolve(jsonResponse({ success: true }));
+
+    await waitFor(() => {
+      const button = screen.queryByTestId('btn-verify-submit') as HTMLButtonElement | null;
+      // Either the button re-enables or the component advances past the verify step.
+      expect(button === null || !button.disabled).toBe(true);
+    });
+
+    // Ensure only the expected endpoints were called (no real network calls).
+    const calledUrls = fetchMock.mock.calls.map(([input]) =>
+      typeof input === 'string' ? input : input.toString(),
+    );
+    expect(calledUrls.every((url) => url.includes('/api/auth/2fa/'))).toBe(true);
+  });
+
+  it('re-enables the verify button after the verify-setup request rejects', async () => {
+    const verifyDeferred = createDeferred<Response>();
+    await advanceToVerifyStep(verifyDeferred);
+
+    const verifyButton = screen.getByTestId('btn-verify-submit') as HTMLButtonElement;
+    fireEvent.click(verifyButton);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-verify-submit')).toBeDisabled();
+    });
+
+    verifyDeferred.reject(new Error('Network error'));
+
+    await waitFor(() => {
+      const button = screen.getByTestId('btn-verify-submit') as HTMLButtonElement;
+      expect(button).not.toBeDisabled();
     });
   });
 });
