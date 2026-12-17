@@ -1,9 +1,63 @@
-import { describe, it, expect, expectTypeOf } from 'vitest';
-import type {
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  ContractCallType,
+  ContractInvocationParams,
   ContractSimulationResult,
   ContractInvocationResult,
   WasmDeploymentResult,
 } from './soroban';
+
+describe('ContractCallType', () => {
+  it('has the expected string values', () => {
+    expect(ContractCallType.READ_ONLY).toBe('READ_ONLY');
+    expect(ContractCallType.STATE_CHANGING).toBe('STATE_CHANGING');
+  });
+
+  it('has distinct values', () => {
+    expect(ContractCallType.READ_ONLY).not.toBe(ContractCallType.STATE_CHANGING);
+  });
+
+  it('exposes exactly the expected keys and values', () => {
+    const keys = Object.keys(ContractCallType).filter((key) =>
+      Number.isNaN(Number(key)),
+    );
+    const values = keys.map(
+      (key) => ContractCallType[key as keyof typeof ContractCallType],
+    );
+
+    expect(keys.sort()).toEqual(['READ_ONLY', 'STATE_CHANGING']);
+    expect(values.sort()).toEqual(['READ_ONLY', 'STATE_CHANGING']);
+  });
+
+  it('can be used as an exhaustive discriminant over ContractInvocationParams', () => {
+    type ParamsWithCallType = ContractInvocationParams & {
+      callType: ContractCallType;
+    };
+
+    const describeCall = (params: ParamsWithCallType): string => {
+      switch (params.callType) {
+        case ContractCallType.READ_ONLY:
+          return 'simulate';
+        case ContractCallType.STATE_CHANGING:
+          return 'submit';
+        default: {
+          const exhaustiveCheck: never = params.callType;
+          throw new Error(`Unexpected call type: ${String(exhaustiveCheck)}`);
+        }
+      }
+    };
+
+    const readOnlyParams = {
+      callType: ContractCallType.READ_ONLY,
+    } as ParamsWithCallType;
+    const stateChangingParams = {
+      callType: ContractCallType.STATE_CHANGING,
+    } as ParamsWithCallType;
+
+    expect(describeCall(readOnlyParams)).toBe('simulate');
+    expect(describeCall(stateChangingParams)).toBe('submit');
+  });
+});
 
 describe('soroban types', () => {
   describe('ContractSimulationResult', () => {
@@ -176,5 +230,90 @@ describe('soroban types', () => {
       expect(result.wasmHash).toBe('c'.repeat(64));
       expect(result.transactionHash).toBe('d'.repeat(64));
     });
+  });
+});
+
+describe('WasmDeploymentResult type contract', () => {
+  it('allows a success result with contractId, wasmHash and transactionHash', () => {
+    const success: WasmDeploymentResult = {
+      success: true,
+      contractId: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM',
+      wasmHash: 'a'.repeat(64),
+      transactionHash: 'b'.repeat(64),
+    };
+
+    expect(success.success).toBe(true);
+    expect(success.contractId).toBeDefined();
+    expect(success.wasmHash).toBeDefined();
+    expect(success.transactionHash).toBeDefined();
+    expect(success.error).toBeUndefined();
+
+    expectTypeOf(success.contractId).toEqualTypeOf<string | undefined>();
+    expectTypeOf(success.wasmHash).toEqualTypeOf<string | undefined>();
+    expectTypeOf(success.transactionHash).toEqualTypeOf<string | undefined>();
+    expectTypeOf(success.error).toEqualTypeOf<string | undefined>();
+  });
+
+  it('allows a failure result with error and without contractId or transactionHash', () => {
+    const failure: WasmDeploymentResult = {
+      success: false,
+      error: 'Deployment failed',
+    };
+
+    expect(failure.success).toBe(false);
+    expect(failure.error).toBe('Deployment failed');
+    expect(failure.contractId).toBeUndefined();
+    expect(failure.wasmHash).toBeUndefined();
+    expect(failure.transactionHash).toBeUndefined();
+
+    expectTypeOf(failure.error).toEqualTypeOf<string | undefined>();
+    expectTypeOf(failure.contractId).toEqualTypeOf<string | undefined>();
+    expectTypeOf(failure.transactionHash).toEqualTypeOf<string | undefined>();
+  });
+
+  it('keeps contractId, wasmHash, transactionHash and error optional', () => {
+    const minimalSuccess: WasmDeploymentResult = { success: true };
+    const minimalFailure: WasmDeploymentResult = { success: false };
+
+    expect(minimalSuccess.success).toBe(true);
+    expect(minimalSuccess.contractId).toBeUndefined();
+    expect(minimalSuccess.wasmHash).toBeUndefined();
+    expect(minimalSuccess.transactionHash).toBeUndefined();
+    expect(minimalSuccess.error).toBeUndefined();
+
+    expect(minimalFailure.success).toBe(false);
+    expect(minimalFailure.error).toBeUndefined();
+
+    expectTypeOf<WasmDeploymentResult['contractId']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<WasmDeploymentResult['wasmHash']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<WasmDeploymentResult['transactionHash']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<WasmDeploymentResult['error']>().toEqualTypeOf<string | undefined>();
+  });
+
+  it('requires the success field', () => {
+    expectTypeOf<WasmDeploymentResult['success']>().toEqualTypeOf<boolean>();
+
+    // @ts-expect-error - success is a required field
+    const missingSuccess: WasmDeploymentResult = {
+      contractId: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM',
+    };
+
+    expect(missingSuccess).toBeDefined();
+  });
+
+  it('rejects non-string values for optional fields', () => {
+    // @ts-expect-error - contractId must be a string when provided
+    const invalidContractId: WasmDeploymentResult = { success: true, contractId: 123 };
+    // @ts-expect-error - wasmHash must be a string when provided
+    const invalidWasmHash: WasmDeploymentResult = { success: true, wasmHash: 123 };
+    // @ts-expect-error - transactionHash must be a string when provided
+    const invalidTransactionHash: WasmDeploymentResult = { success: true, transactionHash: 123 };
+    // @ts-expect-error - error must be a string when provided
+    const invalidError: WasmDeploymentResult = { success: false, error: 123 };
+
+    expect(invalidContractId).toBeDefined();
+    expect(invalidWasmHash).toBeDefined();
+    expect(invalidTransactionHash).toBeDefined();
+    expect(invalidError).toBeDefined();
   });
 });
