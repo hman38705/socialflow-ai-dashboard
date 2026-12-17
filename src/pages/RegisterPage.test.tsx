@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import RegisterPage, {
   PASSWORD_REQUIREMENTS,
@@ -8,22 +8,78 @@ import RegisterPage, {
 } from './RegisterPage';
 import { ApiError } from '../utils/AppError';
 
-const registerMock = vi.fn();
+const mockRegister = vi.fn();
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
-    register: registerMock,
+    register: mockRegister,
     user: null,
     loading: false,
   }),
 }));
 
-const renderRegisterPage = () =>
-  render(
+function renderRegisterPage() {
+  return render(
     <MemoryRouter>
       <RegisterPage />
     </MemoryRouter>
   );
+}
+
+function fillAndSubmit(email: string) {
+  const emailInput = screen.getByLabelText(/email/i);
+  const passwordInput = screen.getByLabelText(/password/i);
+  const confirmInput = screen.getByLabelText(/confirm/i);
+
+  fireEvent.change(emailInput, { target: { value: email } });
+  fireEvent.change(passwordInput, { target: { value: 'Password123!' } });
+  fireEvent.change(confirmInput, { target: { value: 'Password123!' } });
+
+  const submitButton = screen.getByRole('button', { name: /register|sign up|create/i });
+  fireEvent.click(submitButton);
+}
+
+describe('RegisterPage email validation', () => {
+  beforeEach(() => {
+    mockRegister.mockReset();
+  });
+
+  it('accepts a valid email address', async () => {
+    renderRegisterPage();
+    fillAndSubmit('user@example.com');
+
+    await waitFor(() => {
+      expect(screen.queryByText(/enter a valid email address/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('rejects an email with no domain', async () => {
+    renderRegisterPage();
+    fillAndSubmit('user@');
+
+    await waitFor(() => {
+      expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
+    });
+  });
+
+  it('rejects an email with a missing TLD', async () => {
+    renderRegisterPage();
+    fillAndSubmit('user@example');
+
+    await waitFor(() => {
+      expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
+    });
+  });
+
+  it('rejects an email containing whitespace', async () => {
+    renderRegisterPage();
+    fillAndSubmit('user name@example.com');
+
+    await waitFor(() => {
+      expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
+    });
+  });
+});
 
 const getPasswordInput = () => {
   const input = document.querySelector('input[type="password"]');
@@ -44,7 +100,7 @@ const getStrengthBar = () => {
 
 describe('RegisterPage password strength thresholds', () => {
   beforeEach(() => {
-    registerMock.mockReset();
+    mockRegister.mockReset();
   });
 
   it('shows Weak with bg-trend-down below 0.6 (2 of 5 requirements met)', () => {

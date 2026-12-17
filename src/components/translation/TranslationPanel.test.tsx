@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@/test/utils';
 import TranslationPanel, { isRtlLanguage, filterLanguages } from './TranslationPanel';
+import * as translationClient from '@/lib/translationClient';
 import type { SupportedLanguage } from '@/types/translation';
 
 const mockListLanguages = vi.fn();
@@ -11,6 +13,9 @@ vi.mock('@/lib/translationClient', () => ({
   translationClient: {
     listLanguages: (...args: unknown[]) => mockListLanguages(...args),
   },
+  listLanguages: vi.fn(),
+  detectLanguage: vi.fn(),
+  estimateCost: vi.fn(),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -24,6 +29,12 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 
 const languages = [
+  { code: 'en', name: 'English' },
+  { code: 'es', name: 'Spanish' },
+  { code: 'fr', name: 'French' },
+];
+
+const mockLanguages = [
   { code: 'en', name: 'English' },
   { code: 'es', name: 'Spanish' },
   { code: 'fr', name: 'French' },
@@ -88,6 +99,55 @@ describe('TranslationPanel language search', () => {
     expect(screen.getByRole('option', { name: 'English' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Spanish' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'French' })).toBeInTheDocument();
+  });
+});
+
+function renderPanel() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TranslationPanel />
+    </QueryClientProvider>,
+  );
+}
+
+describe('TranslationPanel disabled combobox state', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(translationClient.listLanguages).mockResolvedValue(mockLanguages as never);
+    vi.mocked(translationClient.detectLanguage).mockResolvedValue('en' as never);
+    vi.mocked(translationClient.estimateCost).mockResolvedValue(0 as never);
+  });
+
+  it('renders the source language toggle button as disabled and does not open the list on click', async () => {
+    renderPanel();
+
+    const toggleButton = await screen.findByRole('button', {
+      name: /Source Language|Auto-detect/i,
+    });
+
+    expect(toggleButton).toBeDisabled();
+    expect(toggleButton).toHaveAttribute('aria-haspopup', 'listbox');
+
+    fireEvent.click(toggleButton);
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Search language/i)).not.toBeInTheDocument();
+  });
+
+  it('applies disabled styling or aria-disabled state to the toggle button', async () => {
+    renderPanel();
+
+    const toggleButton = await screen.findByRole('button', {
+      name: /Source Language|Auto-detect/i,
+    });
+
+    const hasDisabledClass = toggleButton.className.includes('disabled:opacity-50');
+    const hasAriaDisabled = toggleButton.getAttribute('aria-disabled') === 'true';
+
+    expect(hasDisabledClass || hasAriaDisabled).toBe(true);
   });
 });
 
