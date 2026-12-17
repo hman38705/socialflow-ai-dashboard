@@ -101,7 +101,7 @@
     "@vitest/ui": "^5.0.5",
     "autoprefixer": "^10.5.4",
     "axe-core": "^4.14.0",
-    "concurrently": "^10.0.6",
+    "concurrently": "^10.0.7",
     "electron": "^44.5.1",
     "electron-builder": "^26.8.1",
     "fake-indexeddb": "^6.2.5",
