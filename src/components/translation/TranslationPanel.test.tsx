@@ -194,6 +194,95 @@ function renderPanel() {
   );
 }
 
+describe('TranslationPanel LanguageCombobox click-outside close', () => {
+  beforeEach(() => {
+    listLanguagesMock.mockResolvedValue([
+      { code: 'en', name: 'English' },
+      { code: 'es', name: 'Spanish' },
+    ]);
+    detectLanguageMock.mockResolvedValue({ code: 'en', name: 'English' });
+    estimateCostMock.mockResolvedValue({ cost: 0 });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    listLanguagesMock.mockReset();
+    detectLanguageMock.mockReset();
+    estimateCostMock.mockReset();
+  });
+
+  const getSourceComboboxButton = () => {
+    const buttons = screen.getAllByRole('button', { hidden: true });
+    const combobox = buttons.find(
+      (button) => button.getAttribute('aria-haspopup') === 'listbox',
+    );
+    if (!combobox) {
+      throw new Error('Source language combobox button not found');
+    }
+    return combobox;
+  };
+
+  it('closes the dropdown on an outside mousedown', async () => {
+    render(<TranslationPanel />);
+
+    const button = getSourceComboboxButton();
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    fireEvent.mouseDown(document.body);
+
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+    });
+  });
+
+  it('keeps the dropdown open on an inside mousedown', async () => {
+    render(<TranslationPanel />);
+
+    const button = getSourceComboboxButton();
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    const searchInput = screen.getByRole('textbox');
+    fireEvent.mouseDown(searchInput);
+
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('removes the document mousedown listener on unmount', async () => {
+    const addEventListenerSpy = vi.spyOn(document, 'addEventListener');
+    const removeEventListenerSpy = vi.spyOn(document, 'removeEventListener');
+
+    const { unmount } = render(<TranslationPanel />);
+
+    const addedMousedownCalls = addEventListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === 'mousedown',
+    );
+    expect(addedMousedownCalls.length).toBeGreaterThan(0);
+
+    const addedHandlers = addedMousedownCalls.map(([, handler]) => handler);
+
+    unmount();
+
+    const removedMousedownCalls = removeEventListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === 'mousedown',
+    );
+    expect(removedMousedownCalls.length).toBeGreaterThan(0);
+
+    const removedHandlers = removedMousedownCalls.map(([, handler]) => handler);
+
+    addedHandlers.forEach((handler) => {
+      expect(removedHandlers).toContain(handler);
+    });
+  });
+});
+
 describe('TranslationPanel disabled combobox state', () => {
   beforeEach(() => {
     vi.clearAllMocks();

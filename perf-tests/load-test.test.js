@@ -205,6 +205,53 @@ function getScenarioEndTime(scenario) {
   return getScenarioStartTime(scenario) + getScenarioDuration(scenario);
 }
 
+describe('perf-tests/load-test.js AI endpoint tagging', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('tags the AI request with endpoint:ai', () => {
+    // Exercise the AI request path. Prefer the AI scenario helper; fall back to
+    // the default function if the helper is not exported.
+    if (typeof aiConcurrencyScenario === 'function') {
+      aiConcurrencyScenario();
+    } else {
+      defaultFn();
+    }
+
+    const postCalls = http.post.mock.calls;
+    expect(postCalls.length).toBeGreaterThan(0);
+
+    const aiCall = postCalls.find(([url]) => String(url).includes('/ai/analyze-image'));
+    expect(aiCall, 'expected a POST to /ai/analyze-image').toBeDefined();
+
+    const [, , requestOptions] = aiCall;
+    expect(requestOptions).toBeDefined();
+    expect(requestOptions.tags).toBeDefined();
+    expect(requestOptions.tags.endpoint).toBe('ai');
+  });
+
+  it('defines a threshold selector matching the AI request tag', () => {
+    if (typeof aiConcurrencyScenario === 'function') {
+      aiConcurrencyScenario();
+    } else {
+      defaultFn();
+    }
+
+    const aiCall = http.post.mock.calls.find(([url]) =>
+      String(url).includes('/ai/analyze-image')
+    );
+    expect(aiCall, 'expected a POST to /ai/analyze-image').toBeDefined();
+
+    const tagValue = aiCall[2]?.tags?.endpoint;
+    expect(tagValue, 'expected endpoint tag on AI request').toBeTruthy();
+
+    const thresholdKeys = Object.keys(options.thresholds || {});
+    const expectedSelector = `http_req_duration{endpoint:${tagValue}}`;
+    expect(thresholdKeys).toContain(expectedSelector);
+  });
+});
+
 describe('k6 scenario start offsets', () => {
   const scenarios = options.scenarios;
 
