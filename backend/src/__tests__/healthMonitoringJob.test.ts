@@ -12,10 +12,12 @@ import { getHealthService } from '../services/serviceFactory';
 import { startHealthMonitoringJob, stopHealthMonitoringJob } from '../jobs/healthMonitoringJob';
 
 const mockGetSystemStatus = jest.fn();
+let setIntervalSpy: jest.SpyInstance;
 
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
+  setIntervalSpy = jest.spyOn(global, 'setInterval');
   (getHealthService as jest.Mock).mockReturnValue({ getSystemStatus: mockGetSystemStatus });
   mockGetSystemStatus.mockResolvedValue({
     overallStatus: 'healthy',
@@ -30,6 +32,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await stopHealthMonitoringJob();
+  setIntervalSpy.mockRestore();
   jest.useRealTimers();
 });
 
@@ -77,6 +80,24 @@ describe('startHealthMonitoringJob — lifecycle', () => {
     jest.advanceTimersByTime(1);
     await Promise.resolve();
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes 300000 ms to setInterval when HEALTH_CHECK_INTERVAL_MS is unset', async () => {
+    delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    await startHealthMonitoringJob();
+
+    expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 300000);
+  });
+
+  it('passes the HEALTH_CHECK_INTERVAL_MS override to setInterval', async () => {
+    process.env.HEALTH_CHECK_INTERVAL_MS = '60000';
+    try {
+      await startHealthMonitoringJob();
+
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 60000);
+    } finally {
+      delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    }
   });
 });
 

@@ -47,6 +47,91 @@ describe('redactSensitiveFields', () => {
       const output = redactSensitiveFields({ 'api-secret': 'sec' });
       expect(output['api-secret']).toBe('[REDACTED]');
     });
+
+    it('redacts mixed-case keys (Password, AccessToken, APIKey)', () => {
+      const output = redactSensitiveFields({
+        Password: 'pw',
+        AccessToken: 'tok',
+        APIKey: 'key',
+        safe: 'keep-me',
+      });
+      expect(output.Password).toBe('[REDACTED]');
+      expect(output.AccessToken).toBe('[REDACTED]');
+      expect(output.APIKey).toBe('[REDACTED]');
+      expect(output.safe).toBe('keep-me');
+    });
+
+    it('redacts separator-variant keys (api-key, webhook_secret, Access_Token)', () => {
+      const output = redactSensitiveFields({
+        'api-key': 'key-val',
+        webhook_secret: 'whsec',
+        Access_Token: 'tok',
+        safe: 'keep-me',
+      });
+      expect(output['api-key']).toBe('[REDACTED]');
+      expect(output.webhook_secret).toBe('[REDACTED]');
+      expect(output.Access_Token).toBe('[REDACTED]');
+      expect(output.safe).toBe('keep-me');
+    });
+
+    it('redacts mixed-case and separator-variant keys in nested objects', () => {
+      const input = {
+        user: {
+          name: 'Bob',
+          credentials: {
+            Password: 'hunter2',
+            Access_Token: 'tok',
+            'api-key': 'key-val',
+          },
+        },
+        platform: 'web',
+      };
+      const output = redactSensitiveFields(input);
+      expect((output.user as any).credentials.Password).toBe('[REDACTED]');
+      expect((output.user as any).credentials.Access_Token).toBe('[REDACTED]');
+      expect((output.user as any).credentials['api-key']).toBe('[REDACTED]');
+      expect((output.user as any).name).toBe('Bob');
+      expect(output.platform).toBe('web');
+    });
+
+    it('redacts mixed-case and separator-variant keys in arrays of objects', () => {
+      const input = {
+        entries: [
+          { name: 'Alice', AccessToken: 'tok1', webhook_secret: 'whsec1' },
+          { name: 'Bob', Password: 'pw2', 'api-key': 'key2' },
+        ],
+      };
+      const output = redactSensitiveFields(input);
+      const entries = output.entries as any[];
+      expect(entries[0].AccessToken).toBe('[REDACTED]');
+      expect(entries[0].webhook_secret).toBe('[REDACTED]');
+      expect(entries[0].name).toBe('Alice');
+      expect(entries[1].Password).toBe('[REDACTED]');
+      expect(entries[1]['api-key']).toBe('[REDACTED]');
+      expect(entries[1].name).toBe('Bob');
+    });
+
+    it('redacts mixed-case and separator-variant keys in objects nested inside arrays', () => {
+      const input = {
+        groups: [
+          {
+            label: 'g1',
+            members: [
+              { id: 1, Access_Token: 'tok', APIKey: 'key' },
+              { id: 2, 'api-key': 'key2', webhook_secret: 'whsec' },
+            ],
+          },
+        ],
+      };
+      const output = redactSensitiveFields(input);
+      const members = (output.groups as any[])[0].members as any[];
+      expect(members[0].Access_Token).toBe('[REDACTED]');
+      expect(members[0].APIKey).toBe('[REDACTED]');
+      expect(members[0].id).toBe(1);
+      expect(members[1]['api-key']).toBe('[REDACTED]');
+      expect(members[1].webhook_secret).toBe('[REDACTED]');
+      expect(members[1].id).toBe(2);
+    });
   });
 
   // ── Nested object traversal ───────────────────────────────────────────────
