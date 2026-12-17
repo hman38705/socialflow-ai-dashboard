@@ -148,6 +148,27 @@ describe('processPayoutJob – row-level lock (issue #1127)', () => {
   });
 });
 
+// ── Missing required fields validation (issue #2222) ──────────────────────
+
+describe('processPayoutJob – missing groupId validation (issue #2222)', () => {
+  beforeEach(() => {
+    withLock.mockClear();
+    const { prisma } = require('../lib/prisma');
+    prisma.payoutTransaction.create.mockClear();
+  });
+
+  it('rejects with the required-fields error when groupId is missing', async () => {
+    const { prisma } = require('../lib/prisma');
+
+    await expect(processPayoutJob(makePayoutJob({ groupId: '' }))).rejects.toThrow(
+      /Missing required payout fields/,
+    );
+
+    expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+    expect(withLock).not.toHaveBeenCalled();
+  });
+});
+
 describe('processPayoutJob – missing currency validation (issue #2230)', () => {
   beforeEach(() => {
     withLock.mockClear();
