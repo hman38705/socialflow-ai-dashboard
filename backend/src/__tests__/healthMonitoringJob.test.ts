@@ -115,6 +115,17 @@ describe('startHealthMonitoringJob — lifecycle', () => {
     }
   });
 
+  it('passes NaN to setInterval when HEALTH_CHECK_INTERVAL_MS is non-numeric', async () => {
+    process.env.HEALTH_CHECK_INTERVAL_MS = 'not-a-number';
+    try {
+      await startHealthMonitoringJob();
+
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), NaN);
+    } finally {
+      delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    }
+  });
+
   it('logs the parsed HEALTH_CHECK_INTERVAL_MS value in the start log', async () => {
     process.env.HEALTH_CHECK_INTERVAL_MS = '60000';
     try {
@@ -329,5 +340,30 @@ describe('healthMonitoringJob — alert threshold evaluation', () => {
     }
 
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(5);
+  });
+});
+
+// ── log levels ────────────────────────────────────────────────────────────────
+
+describe('healthMonitoringJob — log levels', () => {
+  it('logs at debug level on a successful interval tick', async () => {
+    await startHealthMonitoringJob();
+
+    await jest.runOnlyPendingTimersAsync();
+
+    expect(mockLoggerDebug).toHaveBeenCalledWith('Running health check...');
+    expect(mockLoggerError).not.toHaveBeenCalled();
+  });
+
+  it('logs at error level when getSystemStatus rejects', async () => {
+    mockGetSystemStatus.mockRejectedValue(new Error('Health check failed unexpectedly'));
+
+    await startHealthMonitoringJob();
+
+    await jest.runOnlyPendingTimersAsync();
+
+    expect(mockLoggerError).toHaveBeenCalledWith('Health monitoring job failed', {
+      error: 'Health check failed unexpectedly',
+    });
   });
 });

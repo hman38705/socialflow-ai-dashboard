@@ -31,6 +31,7 @@ jest.mock('../services/VideoHealthService', () => ({
 
 import { videoRouter } from '../modules/content/routes.video';
 import { videoService } from '../services/VideoService';
+import { videoQueue } from '../queues/VideoQueue';
 
 const app = express();
 app.use(express.json());
@@ -64,6 +65,15 @@ describe('POST /video/upload options field', () => {
     expect(callArgs[0]).toMatch(/a\.mp4$/);
     expect(callArgs[1]).toEqual(options);
     expect(callArgs[2]).toBe('user-1');
+  });
+
+  it('returns 400 reporting the missing file when no video is attached', async () => {
+    const res = await request(app).post('/video/upload').set('x-test-user', 'user-1');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/no video file/i);
+    expect(videoService.createTranscodingJob).not.toHaveBeenCalled();
+    expect(videoQueue.add).not.toHaveBeenCalled();
   });
 
   it('returns 400 for malformed JSON options', async () => {
