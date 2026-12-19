@@ -275,6 +275,17 @@ describe('healthMonitoringJob — alert threshold evaluation', () => {
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(1);
   });
 
+  it('logs the failure and does not throw when a health check fails', async () => {
+    mockGetSystemStatus.mockRejectedValue(new Error('Health check failed unexpectedly'));
+
+    await startHealthMonitoringJob();
+
+    await expect(jest.runOnlyPendingTimersAsync()).resolves.not.toThrow();
+    expect(mockLoggerError).toHaveBeenCalledWith('Health monitoring job failed', {
+      error: 'Health check failed unexpectedly',
+    });
+  });
+
   it('continues ticking after a failed health check', async () => {
     mockGetSystemStatus
       .mockRejectedValueOnce(new Error('Temporary failure'))
