@@ -104,6 +104,19 @@ export function redactUrlQueryParams(url: string): string {
 }
 
 /**
+ * Recursively redact sensitive keys from array elements, including nested arrays.
+ */
+function redactArray(items: unknown[], depth: number): unknown[] {
+  return items.map((item) => {
+    if (Array.isArray(item)) return redactArray(item, depth + 1);
+    if (item !== null && typeof item === 'object') {
+      return redactSensitiveFields(item as Record<string, unknown>, depth);
+    }
+    return item;
+  });
+}
+
+/**
  * Recursively redact sensitive keys from a plain object or array.
  * Returns a new value — the original is never mutated.
  */
@@ -119,11 +132,7 @@ export function redactSensitiveFields(
     if (REDACTED_FIELDS.has(normalizeKey(key))) {
       result[key] = '[REDACTED]';
     } else if (Array.isArray(value)) {
-      result[key] = value.map((item) =>
-        item !== null && typeof item === 'object' && !Array.isArray(item)
-          ? redactSensitiveFields(item as Record<string, unknown>, depth + 1)
-          : item,
-      );
+      result[key] = redactArray(value, depth + 1);
     } else if (value !== null && typeof value === 'object') {
       result[key] = redactSensitiveFields(value as Record<string, unknown>, depth + 1);
     } else {
