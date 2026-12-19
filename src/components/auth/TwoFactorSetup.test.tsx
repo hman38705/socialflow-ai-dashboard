@@ -100,6 +100,25 @@ describe('TwoFactorSetup secret reveal toggle', () => {
     });
   });
 
+  it('keeps the secret out of the DOM and component state until revealed', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(setupResponse));
+
+    const { container } = renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />
+    );
+
+    const manualSecret = await screen.findByTestId('manual-secret');
+    expect(manualSecret.textContent).not.toContain(SECRET);
+    expect(container.innerHTML).not.toContain(SECRET);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('reveal-toggle'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('manual-secret').textContent).toContain(SECRET);
+    });
+  });
+
   async function advanceToVerifyStep(verifyDeferred: ReturnType<typeof createDeferred<Response>>) {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
