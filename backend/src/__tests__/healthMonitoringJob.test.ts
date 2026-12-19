@@ -114,6 +114,17 @@ describe('startHealthMonitoringJob — lifecycle', () => {
       delete process.env.HEALTH_CHECK_INTERVAL_MS;
     }
   });
+
+  it('passes NaN to setInterval when HEALTH_CHECK_INTERVAL_MS is non-numeric', async () => {
+    process.env.HEALTH_CHECK_INTERVAL_MS = 'not-a-number';
+    try {
+      await startHealthMonitoringJob();
+
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), NaN);
+    } finally {
+      delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    }
+  });
 });
 
 describe('stopHealthMonitoringJob', () => {

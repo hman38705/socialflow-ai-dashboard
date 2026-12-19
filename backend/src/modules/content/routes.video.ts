@@ -10,7 +10,7 @@ const router = Router();
 
 // jobId -> owning userId; jobs are only visible to the user who created them
 const jobOwners = new Map<string, string>();
-const ownsJob = (jobId: string, userId: string | undefined) =>
+export const ownsJob = (jobId: string, userId: string | undefined) =>
   !!userId && jobOwners.get(jobId) === userId;
 
 /**
