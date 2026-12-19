@@ -56,4 +56,18 @@ describe('Breadcrumbs', () => {
 
     expect(nav).toBeInTheDocument();
   });
+
+  it('renders a single non-link crumb with no separator for a top-level route', () => {
+    const { container } = renderWithProviders(<Breadcrumbs />, { initialEntries: ['/analytics'] });
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+
+    const crumb = items[0].querySelector('[aria-current="page"]');
+    expect(crumb).not.toBeNull();
+    expect(crumb?.tagName).toBe('SPAN');
+    expect(crumb?.textContent?.trim()).toBe('Analytics');
+    expect(items[0].querySelector('a')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
 });
