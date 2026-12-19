@@ -299,5 +299,40 @@ describe('redactSensitiveFields', () => {
       const output = redactUrlQueryParams(target);
       expect(output).toBe('/path?page=2&token=[REDACTED]&sort=asc#section');
     });
+
+    it('redacts percent-encoded sensitive keys', () => {
+      const url = 'https://example.com/api?%74oken=abc123&page=2#frag';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?%74oken=[REDACTED]&page=2#frag');
+    });
+
+    it('redacts percent-encoded underscore in sensitive keys', () => {
+      const url = 'https://example.com/api?access%5Ftoken=abc123&page=2';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?access%5Ftoken=[REDACTED]&page=2');
+    });
+
+    it('redacts plus-encoded sensitive keys', () => {
+      const url = 'https://example.com/api?access+token=abc123&page=2#frag';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?access+token=[REDACTED]&page=2#frag');
+    });
+
+    it('does not throw on malformed percent-encoding and leaves the input unchanged', () => {
+      const url = 'https://example.com/api?%E0%A4%A=abc&page=2#frag';
+      let output: string | undefined;
+      expect(() => {
+        output = redactUrlQueryParams(url);
+      }).not.toThrow();
+      expect(output).toBe(url);
+    });
+
+    it('preserves non-sensitive params, ordering and fragment alongside encoded keys', () => {
+      const url = 'https://example.com/search?page=2&%74oken=abc&sort=asc&limit=10#results';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe(
+        'https://example.com/search?page=2&%74oken=[REDACTED]&sort=asc&limit=10#results'
+      );
+    });
   });
 });
