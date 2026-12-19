@@ -42,27 +42,34 @@ router.get('/health', async (req: Request, res: Response) => {
 router.use(authMiddleware);
 
 // Configure multer for video uploads
-const storage = createUploadStorage('videos');
+export const VIDEO_UPLOAD_MAX_BYTES = 500 * 1024 * 1024; // 500MB max
 
-const upload = multer({
-  storage,
+export const VIDEO_UPLOAD_ALLOWED_MIMES = [
+  'video/mp4',
+  'video/mpeg',
+  'video/quicktime',
+  'video/x-msvideo',
+  'video/webm',
+];
+
+export const videoUploadOptions: multer.Options = {
   limits: {
-    fileSize: 500 * 1024 * 1024, // 500MB max
+    fileSize: VIDEO_UPLOAD_MAX_BYTES,
   },
-  fileFilter: (req, file, cb) => {
-    const allowedMimes = [
-      'video/mp4',
-      'video/mpeg',
-      'video/quicktime',
-      'video/x-msvideo',
-      'video/webm',
-    ];
-    if (allowedMimes.includes(file.mimetype)) {
+  fileFilter: (_req, file, cb) => {
+    if (VIDEO_UPLOAD_ALLOWED_MIMES.includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Invalid file type. Only video files are allowed.'));
     }
   },
+};
+
+const storage = createUploadStorage('videos');
+
+const upload = multer({
+  storage,
+  ...videoUploadOptions,
 });
 
 /**

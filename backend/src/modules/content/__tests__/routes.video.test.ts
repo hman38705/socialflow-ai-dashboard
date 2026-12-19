@@ -1,6 +1,15 @@
 import express from 'express';
 import request from 'supertest';
 
+// Never touch the filesystem: the real storage engine writes to uploads/videos.
+jest.mock('../../../lib/uploadStorage', () => ({
+  createUploadStorage: jest.fn(() => ({
+    _handleFile: (_req: unknown, _file: unknown, cb: (err: null, info: object) => void) =>
+      cb(null, { path: '/tmp/mocked-video.mp4', size: 0 }),
+    _removeFile: (_req: unknown, _file: unknown, cb: (err: null) => void) => cb(null),
+  })),
+}));
+
 jest.mock('../services/VideoService', () => ({
   videoService: {
     uploadVideo: jest.fn(),
@@ -22,7 +31,10 @@ jest.mock('../services/VideoHealthService', () => ({
 import { videoService } from '../services/VideoService';
 import { videoQueue } from '../services/VideoQueue';
 import { videoHealthService } from '../services/VideoHealthService';
-import videoRouter from '../routes.video';
+import videoRouter, {
+  VIDEO_UPLOAD_MAX_BYTES,
+  videoUploadOptions,
+} from '../routes.video';
 
 const mockedVideoService = videoService as jest.Mocked<typeof videoService>;
 const mockedVideoQueue = videoQueue as jest.Mocked<typeof videoQueue>;
@@ -79,6 +91,37 @@ describe('content/routes.video', () => {
       expect(res.status).toBeGreaterThanOrEqual(400);
       expect(mockedVideoService.uploadVideo).not.toHaveBeenCalled();
       expect(mockedVideoQueue.enqueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('upload limits', () => {
+    it('caps video uploads at 500 MB', () => {
+      expect(videoUploadOptions.limits?.fileSize).toBe(500 * 1024 * 1024);
+      expect(VIDEO_UPLOAD_MAX_BYTES).toBe(500 * 1024 * 1024);
+    });
+
+    it('rejects a non-video MIME type in the fileFilter', () => {
+      const cb = jest.fn();
+      videoUploadOptions.fileFilter!(
+        {} as never,
+        { mimetype: 'application/pdf' } as never,
+        cb as never,
+      );
+
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(cb.mock.calls[0][0]).toBeInstanceOf(Error);
+      expect(cb.mock.calls[0][0].message).toMatch(/Invalid file type/);
+    });
+
+    it('accepts a video MIME type in the fileFilter', () => {
+      const cb = jest.fn();
+      videoUploadOptions.fileFilter!(
+        {} as never,
+        { mimetype: 'video/mp4' } as never,
+        cb as never,
+      );
+
+      expect(cb).toHaveBeenCalledWith(null, true);
     });
   });
 
