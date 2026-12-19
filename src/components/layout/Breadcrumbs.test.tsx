@@ -56,4 +56,40 @@ describe('Breadcrumbs', () => {
 
     expect(nav).toBeInTheDocument();
   });
+
+  it('renders the full crumb chain with link targets for a nested route', () => {
+    const path = '/settings/profile';
+
+    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Settings', 'Profile']);
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('Settings');
+    expect(links[0]).toHaveAttribute('href', '/settings');
+  });
+
+  it('renders the final crumb as a non-link with aria-current="page"', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const items = screen.getAllByRole('listitem');
+    const lastItem = items[items.length - 1];
+    const current = lastItem.querySelector('[aria-current="page"]');
+
+    expect(current).not.toBeNull();
+    expect(current?.tagName).not.toBe('A');
+    expect(current).toHaveTextContent('Profile');
+    expect(lastItem.querySelector('a')).toBeNull();
+  });
+
+  it('renders null for an unmatched pathname', () => {
+    const { container } = renderWithProviders(<Breadcrumbs />, {
+      initialEntries: ['/not-a-registered-route'],
+    });
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(container.firstChild).toBeNull();
+  });
 });
