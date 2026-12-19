@@ -1,48 +1,36 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import path from 'path';
-
-const mkdirMock = vi.fn();
-const loggerErrorMock = vi.fn();
-const loggerInfoMock = vi.fn();
-const loggerWarnMock = vi.fn();
-const loggerDebugMock = vi.fn();
-const createLoggerMock = vi.fn();
-
-vi.mock('fs/promises', () => ({
-  __esModule: true,
-  default: { mkdir: (...args: unknown[]) => mkdirMock(...args) },
-  mkdir: (...args: unknown[]) => mkdirMock(...args),
-}));
-
-vi.mock('../shared/lib/logger', () => ({
-  createLogger: (...args: unknown[]) => {
-    createLoggerMock(...args);
-    return {
-      info: (...infoArgs: unknown[]) => loggerInfoMock(...infoArgs),
-      warn: (...warnArgs: unknown[]) => loggerWarnMock(...warnArgs),
-      error: (...errorArgs: unknown[]) => loggerErrorMock(...errorArgs),
-      debug: (...debugArgs: unknown[]) => loggerDebugMock(...debugArgs),
-    };
-  },
-}));
-
+import fs from 'fs/promises';
+import { createLogger } from '../shared/lib/logger';
 import { initDirectories } from '../shared/utils/initDirectories';
+
+jest.mock('fs/promises', () => ({
+  __esModule: true,
+  default: { mkdir: jest.fn() },
+  mkdir: jest.fn(),
+}));
+
+jest.mock('../shared/lib/logger', () => ({
+  createLogger: jest.fn(() => ({
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+  })),
+}));
+
+const mkdirMock = fs.mkdir as unknown as jest.Mock;
+const loggerMock = (createLogger as unknown as jest.Mock)();
 
 describe('initDirectories', () => {
   beforeEach(() => {
-    mkdirMock.mockReset();
-    loggerErrorMock.mockReset();
-    loggerInfoMock.mockReset();
-    loggerWarnMock.mockReset();
-    loggerDebugMock.mockReset();
-    createLoggerMock.mockReset();
+    jest.clearAllMocks();
     mkdirMock.mockResolvedValue(undefined);
   });
 
   it('creates a logger with the initDirectories context', async () => {
     await initDirectories();
 
-    expect(createLoggerMock).toHaveBeenCalledWith('initDirectories');
+    expect(createLogger).toHaveBeenCalledWith('initDirectories');
   });
 
   it('creates the uploads directories in the documented order', async () => {
@@ -79,8 +67,8 @@ describe('initDirectories', () => {
 
     await expect(initDirectories()).resolves.toBeUndefined();
 
-    expect(loggerErrorMock).toHaveBeenCalled();
-    const errorCall = loggerErrorMock.mock.calls.find((args) =>
+    expect(loggerMock.error).toHaveBeenCalled();
+    const errorCall = (loggerMock.error as jest.Mock).mock.calls.find((args) =>
       args.some((arg) => typeof arg === 'string' && arg.includes(failingDir))
     );
     expect(errorCall).toBeDefined();
@@ -102,9 +90,9 @@ describe('initDirectories', () => {
     mkdirMock.mockRejectedValue(error);
 
     await expect(initDirectories()).resolves.toBeUndefined();
-    expect(loggerErrorMock).toHaveBeenCalledWith(
+    expect(loggerMock.error).toHaveBeenCalledWith(
       expect.stringContaining(error.message),
-      error
+      { error }
     );
   });
 });
