@@ -274,3 +274,69 @@ describe('TwoFactorSetup cancel callback', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 });
+
+describe('TwoFactorSetup loading and load error states', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the loading indicator while fetchSetup is pending', async () => {
+    const setupDeferred = createDeferred<Response>();
+    fetchMock.mockReturnValue(setupDeferred.promise);
+
+    renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />
+    );
+
+    expect(screen.getByLabelText('Loading QR code')).toBeInTheDocument();
+    expect(screen.queryByTestId('qr-code-image')).not.toBeInTheDocument();
+
+    setupDeferred.resolve(jsonResponse(setupResponse));
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Loading QR code')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByTestId('qr-code-image')).toBeInTheDocument();
+  });
+
+  it('renders the error message when fetchSetup rejects', async () => {
+    fetchMock.mockRejectedValue(new Error('Setup service unavailable'));
+
+    renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Setup service unavailable');
+    expect(screen.queryByLabelText('Loading QR code')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr-code-image')).not.toBeInTheDocument();
+  });
+
+  it('does not update state when fetchSetup resolves after unmount', async () => {
+    const setupDeferred = createDeferred<Response>();
+    fetchMock.mockReturnValue(setupDeferred.promise);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { unmount } = renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />
+    );
+
+    expect(screen.getByLabelText('Loading QR code')).toBeInTheDocument();
+
+    unmount();
+
+    setupDeferred.resolve(jsonResponse(setupResponse));
+    await setupDeferred.promise;
+    await Promise.resolve();
+
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+});

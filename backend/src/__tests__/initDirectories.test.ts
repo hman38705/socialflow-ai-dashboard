@@ -1,25 +1,38 @@
 import path from 'path';
-import fs from 'fs/promises';
-import { createLogger } from '../shared/lib/logger';
-import { initDirectories } from '../shared/utils/initDirectories';
+
+const mkdirMock = jest.fn();
+const loggerErrorMock = jest.fn();
+const loggerInfoMock = jest.fn();
+const loggerWarnMock = jest.fn();
+const loggerDebugMock = jest.fn();
+const createLoggerMock = jest.fn();
 
 jest.mock('fs/promises', () => ({
   __esModule: true,
-  default: { mkdir: jest.fn() },
-  mkdir: jest.fn(),
+  default: { mkdir: (...args: unknown[]) => mkdirMock(...args) },
+  mkdir: (...args: unknown[]) => mkdirMock(...args),
 }));
 
 jest.mock('../shared/lib/logger', () => ({
-  createLogger: jest.fn(() => ({
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    debug: jest.fn(),
-  })),
+  createLogger: (...args: unknown[]) => {
+    createLoggerMock(...args);
+    return {
+      info: (...infoArgs: unknown[]) => loggerInfoMock(...infoArgs),
+      warn: (...warnArgs: unknown[]) => loggerWarnMock(...warnArgs),
+      error: (...errorArgs: unknown[]) => loggerErrorMock(...errorArgs),
+      debug: (...debugArgs: unknown[]) => loggerDebugMock(...debugArgs),
+    };
+  },
 }));
 
-const mkdirMock = fs.mkdir as unknown as jest.Mock;
-const loggerMock = (createLogger as unknown as jest.Mock)();
+import { initDirectories } from '../shared/utils/initDirectories';
+
+const loggerMock = {
+  info: loggerInfoMock,
+  warn: loggerWarnMock,
+  error: loggerErrorMock,
+  debug: loggerDebugMock,
+};
 
 describe('initDirectories', () => {
   beforeEach(() => {
@@ -30,7 +43,7 @@ describe('initDirectories', () => {
   it('creates a logger with the initDirectories context', async () => {
     await initDirectories();
 
-    expect(createLogger).toHaveBeenCalledWith('initDirectories');
+    expect(createLoggerMock).toHaveBeenCalledWith('initDirectories');
   });
 
   it('creates the uploads directories in the documented order', async () => {
