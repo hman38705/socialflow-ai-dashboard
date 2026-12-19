@@ -114,4 +114,11 @@ describe('searchClient', () => {
       expect.objectContaining({ q: 'hello', limit: 10 }),
     );
   });
+
+  it('propagates a rejected promise from SearchService unchanged', async () => {
+    const error = new Error('search failed');
+    mockedGetSearch.mockRejectedValue(error);
+
+    await expect(search('term', 10)).rejects.toBe(error);
+  });
 });

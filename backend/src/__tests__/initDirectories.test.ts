@@ -107,4 +107,21 @@ describe('initDirectories', () => {
       error
     );
   });
+
+  it('attempts every directory and resolves when all mkdir calls fail', async () => {
+    const error = new Error('permission denied');
+    mkdirMock.mockRejectedValue(error);
+
+    await expect(initDirectories()).resolves.toBeUndefined();
+
+    const expectedDirs = ['videos', 'transcoded', 'tts'].map((dir) =>
+      path.join(process.cwd(), 'uploads', dir)
+    );
+
+    expect(mkdirMock).toHaveBeenCalledTimes(3);
+    expectedDirs.forEach((dir) => {
+      expect(mkdirMock).toHaveBeenCalledWith(dir, { recursive: true });
+    });
+    expect(loggerErrorMock).toHaveBeenCalledTimes(3);
+  });
 });
