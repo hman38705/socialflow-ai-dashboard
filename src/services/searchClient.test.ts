@@ -114,4 +114,32 @@ describe('searchClient', () => {
       expect.objectContaining({ q: 'hello', limit: 10 }),
     );
   });
+
+  it('propagates the rejected error by identity', async () => {
+    const error = new Error('search failed');
+    mockedGetSearch.mockRejectedValue(error);
+
+    await expect(search('hello', 10)).rejects.toBe(error);
+  });
+
+  it('passes q and limit through to getSearch', async () => {
+    mockedGetSearch.mockResolvedValue({ query: 'hello', results: [] } as never);
+
+    await search('hello', 42);
+
+    expect(mockedGetSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'hello', limit: 42 });
+  });
+
+  it('returns a successful response unchanged', async () => {
+    const response = {
+      query: 'hello',
+      results: [{ id: 'post-1', type: 'post', title: 'A post' }],
+    } as unknown as SearchResponse;
+    mockedGetSearch.mockResolvedValue(response as never);
+
+    const result = await search('hello', 10);
+
+    expect(result).toBe(response);
+  });
 });

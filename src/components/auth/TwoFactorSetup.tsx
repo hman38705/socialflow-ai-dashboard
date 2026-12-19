@@ -191,16 +191,15 @@ export function TwoFactorSetup({ onComplete, onCancel }: TwoFactorSetupProps) {
           <h2 id="2fa-setup-title" className="text-lg font-semibold text-white">
             Set up two-factor authentication
           </h2>
-          {step !== 'recovery' && (
-            <button
-              type="button"
-              onClick={handleCancel}
-              aria-label="Cancel setup"
-              className="text-gray-subtext hover:text-white transition-colors"
-            >
-              ✕
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleCancel}
+            aria-label="Cancel setup"
+            className="text-gray-subtext hover:text-white transition-colors"
+            data-testid="btn-cancel-setup"
+          >
+            ✕
+          </button>
         </div>
 
         {/* Step progress */}
