@@ -151,8 +151,10 @@ describe('content/routes.video', () => {
       expect(mockedVideoHealthService.getHealthStatus).toHaveBeenCalledTimes(1);
     });
 
-    it('returns 500 with an error message when getHealthStatus throws', async () => {
-      mockedVideoHealthService.getHealthStatus.mockRejectedValue(new Error('ffmpeg missing'));
+    it('returns 500 with an error body when getHealthStatus throws', async () => {
+      mockedVideoHealthService.getHealthStatus.mockRejectedValue(
+        new Error('ffmpeg check failed')
+      );
 
       const res = await request(buildApp()).get('/video/health');
 
@@ -161,6 +163,7 @@ describe('content/routes.video', () => {
         status: 'unhealthy',
         error: 'Failed to check health status',
       });
+      expect(mockedVideoHealthService.getHealthStatus).toHaveBeenCalledTimes(1);
     });
   });
 });

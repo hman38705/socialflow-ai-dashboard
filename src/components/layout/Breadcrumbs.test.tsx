@@ -62,6 +62,19 @@ describe('Breadcrumbs', () => {
     expect(nav).toBeInTheDocument();
   });
 
+  it('links every non-last crumb to its route path', () => {
+    const path = '/settings/profile';
+    const expectedChain = crumbChain(path);
+
+    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(expectedChain.length - 1);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      expectedChain.slice(0, -1).map((crumb) => crumb.path),
+    );
+  });
+
   it('marks decorative chevron separators as aria-hidden', () => {
     renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
 
@@ -127,6 +140,23 @@ describe('Breadcrumbs', () => {
     expect(links[0]).toHaveAttribute('href', '/settings');
   });
 
+  it('renders the last crumb as a non-link with aria-current', () => {
+    const path = '/settings/profile';
+    const expectedChain = crumbChain(path);
+    const lastCrumb = expectedChain[expectedChain.length - 1];
+
+    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+
+    const items = screen.getAllByRole('listitem');
+    const lastItem = items[items.length - 1];
+    const current = lastItem.querySelector('[aria-current="page"]');
+
+    expect(current).not.toBeNull();
+    expect(current?.tagName).not.toBe('A');
+    expect(current?.textContent?.trim()).toBe(lastCrumb.meta.breadcrumb);
+    expect(lastItem.querySelector('a')).toBeNull();
+  });
+
   it('renders the final crumb as a non-link span with aria-current="page"', () => {
     renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
 
@@ -138,6 +168,16 @@ describe('Breadcrumbs', () => {
     expect(current?.tagName).toBe('SPAN');
     expect(current).toHaveTextContent('Profile');
     expect(lastItem.querySelector('a')).toBeNull();
+  });
+
+  it('renders null for an unknown path', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/definitely-not-a-route']}>
+        <Breadcrumbs />
+      </MemoryRouter>,
+    );
+
+    expect(container.firstChild).toBeNull();
   });
 
   it('renders null for an unmatched pathname', () => {
