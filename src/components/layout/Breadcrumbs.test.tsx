@@ -18,11 +18,9 @@ describe('Breadcrumbs', () => {
   });
 
   it('renders nothing when the route has no breadcrumb chain', () => {
-    const { container } = render(
-      <MemoryRouter initialEntries={['/unknown-route-xyz']}>
-        <Breadcrumbs />
-      </MemoryRouter>,
-    );
+    const { container } = renderWithProviders(<Breadcrumbs />, {
+      route: '/unknown-route-xyz',
+    });
 
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(container.firstChild).toBeNull();
@@ -32,7 +30,7 @@ describe('Breadcrumbs', () => {
     const path = '/settings/profile';
     const expectedChain = crumbChain(path);
 
-    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+    renderWithProviders(<Breadcrumbs />, { route: path });
 
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const items = screen.getAllByRole('listitem');
@@ -40,7 +38,7 @@ describe('Breadcrumbs', () => {
     // Assert the crumb sequence matches the expected chain (Settings then Profile)
     expect(items).toHaveLength(expectedChain.length);
     expect(items.map((item) => item.textContent?.trim())).toEqual(
-      expectedChain.map((crumb) => crumb.label),
+      expectedChain.map((crumb) => crumb.meta.breadcrumb),
     );
 
     // Assert every rendered crumb has a distinct path so keys are unique
@@ -54,6 +52,63 @@ describe('Breadcrumbs', () => {
     expect(current?.tagName).not.toBe('A');
     expect(lastItem.querySelector('a')).toBeNull();
 
+    // Assert earlier crumbs are rendered as links to their own paths
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(expectedChain.length - 1);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      expectedChain.slice(0, -1).map((crumb) => crumb.path),
+    );
+
     expect(nav).toBeInTheDocument();
+  });
+
+  it('renders a single non-link crumb with no separator for a top-level route', () => {
+    const { container } = renderWithProviders(<Breadcrumbs />, { initialEntries: ['/analytics'] });
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+
+    const crumb = items[0].querySelector('[aria-current="page"]');
+    expect(crumb).not.toBeNull();
+    expect(crumb?.tagName).toBe('SPAN');
+    expect(crumb?.textContent?.trim()).toBe('Analytics');
+    expect(items[0].querySelector('a')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('renders the full crumb chain with link targets for a nested route', () => {
+    const path = '/settings/profile';
+
+    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Settings', 'Profile']);
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('Settings');
+    expect(links[0]).toHaveAttribute('href', '/settings');
+  });
+
+  it('renders the final crumb as a non-link with aria-current="page"', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const items = screen.getAllByRole('listitem');
+    const lastItem = items[items.length - 1];
+    const current = lastItem.querySelector('[aria-current="page"]');
+
+    expect(current).not.toBeNull();
+    expect(current?.tagName).not.toBe('A');
+    expect(current).toHaveTextContent('Profile');
+    expect(lastItem.querySelector('a')).toBeNull();
+  });
+
+  it('renders null for an unmatched pathname', () => {
+    const { container } = renderWithProviders(<Breadcrumbs />, {
+      initialEntries: ['/not-a-registered-route'],
+    });
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(container.firstChild).toBeNull();
   });
 });
