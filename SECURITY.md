@@ -58,6 +58,24 @@ Each audit entry records:
 
 Sensitive values are redacted before an audit entry is stored. Fields whose names indicate credentials or payment data — including `password`, `token`, `cardNumber`, `cvv`, and `secret` — are replaced with the literal string `[REDACTED]`. Redaction is applied recursively to nested objects and arrays so that sensitive values are never persisted in cleartext, even when nested inside request payloads.
 
+### Redaction Field and Query Parameter Lists
+
+The redaction behaviour is implemented in [`backend/src/utils/redactSensitiveFields.ts`](backend/src/utils/redactSensitiveFields.ts) and is driven by two exported sets.
+
+**`REDACTED_FIELDS`** — object keys whose values are replaced with `[REDACTED]`:
+
+`password`, `passwordHash`, `currentPassword`, `newPassword`, `confirmPassword`, `token`, `accessToken`, `refreshToken`, `idToken`, `apiKey`, `apiSecret`, `secret`, `signingSecret`, `webhookSecret`, `privateKey`, `cardNumber`, `cvv`, `cvc`, `pan`, `ssn`, `dob`, `authorization`, `cookie`, `xApiKey`.
+
+**Key-normalisation rule** — a key is matched after being normalised to lowercase with `-` and `_` separators stripped. For example, `X-Api-Key`, `x_api_key`, and `xApiKey` all normalise to `xapikey` and are therefore redacted.
+
+**`REDACTED_QUERY_PARAMS`** — query parameter names whose values are replaced with `[REDACTED]` in logged URLs:
+
+`token`, `ticket`, `access_token`, `accessToken`, `refresh_token`, `refreshToken`, `id_token`, `idToken`, `api_key`, `apiKey`, `apikey`, `secret`, `password`, `authorization`.
+
+`redactUrlQueryParams(url)` strips credential-bearing query parameters (such as `token` and `ticket`) from a full URL or bare request target, replacing their values with `[REDACTED]` while preserving non-sensitive parameters, their ordering, and any fragment. Parameter names are matched case-insensitively against the decoded name; if a parameter name contains malformed percent-encoding, decoding fails and the raw key is used as the fallback for matching. Inputs that cannot be parsed are returned unchanged.
+
+Redaction of objects and arrays is recursive and non-mutating: `redactSensitiveFields` returns a new value and never modifies the original input.
+
 ### Storage and Retention
 
 Audit entries are stored in the application database alongside other operational records. Retention and pruning of audit entries follow the policy described in [the retention and pruning policy](backend/docs/retention-pruning-policy.md); refer to that document for the authoritative retention windows and pruning behavior.
