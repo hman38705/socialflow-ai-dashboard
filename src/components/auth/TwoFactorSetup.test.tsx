@@ -238,7 +238,7 @@ describe('TwoFactorSetup recovery codes step', () => {
 
 });
 
-describe('TwoFactorSetup cancel callback', () => {
+describe('TwoFactorSetup setup flow', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -265,6 +265,32 @@ describe('TwoFactorSetup cancel callback', () => {
       }
       return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
     });
+  }
+
+  it('moves from QR to verify to recovery on successful responses', async () => {
+    mockSetupAndVerify();
+
+    renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+    expect(await screen.findByTestId('step-qr')).toBeInTheDocument();
+    expect(await screen.findByTestId('qr-code-image')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    expect(await screen.findByTestId('step-verify')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    expect(await screen.findByTestId('step-recovery')).toBeInTheDocument();
+  });
+
+  async function reachRecoveryStep(onComplete: () => void) {
+    mockSetupAndVerify();
 
     const user = userEvent.setup();
 
@@ -347,8 +373,41 @@ describe('TwoFactorSetup cancel callback', () => {
 
     await screen.findByTestId('step-qr');
     fireEvent.click(screen.getByTestId('btn-next-to-verify'));
-
     fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    expect(await screen.findByTestId('step-recovery')).toBeInTheDocument();
+    expect(screen.getByTestId('recovery-codes-list').textContent).toContain(
+      'AAAA-BBBB',
+    );
+  });
+
+  it('renders the load error message when the setup fetch fails', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ message: '2FA setup unavailable' }, false, 500),
+    );
+
+    renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('2FA setup unavailable');
+    expect(screen.queryByTestId('qr-code-image')).not.toBeInTheDocument();
+  });
+
+  it('does not call onComplete until the recovery codes are confirmed', async () => {
+    mockSetupAndVerify();
+    const onComplete = vi.fn();
+
+    renderWithProviders(
+      <TwoFactorSetup onComplete={onComplete} onCancel={vi.fn()} />,
+    );
+
+    fireEvent.click(await screen.findByTestId('btn-next-to-verify'));
+    fireEvent.change(await screen.findByTestId('verify-code-input'), {
       target: { value: '123456' },
     });
     fireEvent.click(screen.getByTestId('btn-verify-submit'));
@@ -374,6 +433,40 @@ describe('TwoFactorSetup cancel callback', () => {
     fireEvent.click(screen.getByTestId('btn-next-to-verify'));
 
     fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    const finishButton = (await screen.findByTestId(
+      'btn-finish',
+    )) as HTMLButtonElement;
+    expect(finishButton).toBeDisabled();
+
+    fireEvent.click(finishButton);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('confirm-saved-checkbox'));
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-finish')).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByTestId('btn-finish'));
+    await waitFor(() => {
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('calls onCancel when the cancel button is clicked', async () => {
+    const onCancel = vi.fn();
+    renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={onCancel} />
+    );
+
+    const nextButton = await screen.findByTestId('btn-next-to-verify');
+    fireEvent.click(nextButton);
+
+    const codeInput = await screen.findByTestId('verify-code-input');
+    fireEvent.change(codeInput, {
       target: { value: '123456' },
     });
     fireEvent.click(screen.getByTestId('btn-verify-submit'));

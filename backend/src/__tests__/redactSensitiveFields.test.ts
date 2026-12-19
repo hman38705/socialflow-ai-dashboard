@@ -520,8 +520,50 @@ describe('redactSensitiveFields', () => {
       expect(redactUrlQueryParams('')).toBe('');
     });
 
+    it('returns URLs without a query string unchanged', () => {
+      expect(redactUrlQueryParams('https://example.com/api/items')).toBe(
+        'https://example.com/api/items'
+      );
+      expect(redactUrlQueryParams('https://example.com/api/items#section-1')).toBe(
+        'https://example.com/api/items#section-1'
+      );
+      expect(redactUrlQueryParams('/path/only')).toBe('/path/only');
+    });
+
     it('returns a fragment-only URL unchanged', () => {
       expect(redactUrlQueryParams('#section-1')).toBe('#section-1');
+    });
+
+    it('preserves a fragment that contains a question mark', () => {
+      const url = 'https://example.com/api?token=abc#frag?token=keep';
+      expect(redactUrlQueryParams(url)).toBe(
+        'https://example.com/api?token=[REDACTED]#frag?token=keep'
+      );
+    });
+
+    it('does not throw on malformed percent-encoding and still redacts a raw key match', () => {
+      const url = 'https://example.com/api?token=abc&bad=%E0%A4%A&page=2';
+      expect(() => redactUrlQueryParams(url)).not.toThrow();
+      expect(redactUrlQueryParams(url)).toBe(
+        'https://example.com/api?token=[REDACTED]&bad=%E0%A4%A&page=2'
+      );
+    });
+
+    it('leaves a malformed percent-encoded key untouched when it is not sensitive', () => {
+      const target = '/path?%E0%A4%A=1&token=abc';
+      expect(redactUrlQueryParams(target)).toBe('/path?%E0%A4%A=1&token=[REDACTED]');
+    });
+
+    it('redacts percent-encoded sensitive keys and preserves the raw key', () => {
+      const url = 'https://example.com/api?%74oken=abc&page=2';
+      expect(redactUrlQueryParams(url)).toBe(
+        'https://example.com/api?%74oken=[REDACTED]&page=2'
+      );
+    });
+
+    it('redacts a sensitive key with no value and preserves empty pairs', () => {
+      const target = '/path?token&page=2&&sort=asc';
+      expect(redactUrlQueryParams(target)).toBe('/path?token=[REDACTED]&page=2&&sort=asc');
     });
   });
 });
