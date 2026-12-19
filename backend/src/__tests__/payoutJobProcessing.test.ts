@@ -402,3 +402,26 @@ describe('processPayoutJob – successful result shape', () => {
     expect(result.metadata).toEqual({ campaignId: 'camp-2', userId: 'user-42' });
   });
 });
+
+// ── Progress reporting ────────────────────────────────────────────────────
+
+describe('processPayoutJob – progress updates', () => {
+  it('reports progress 10 then 20 in order on the happy path', async () => {
+    const job = makeJob({ recipientType: 'crypto' });
+    const promise = processPayoutJob(job);
+    await jest.runAllTimersAsync();
+    await promise;
+
+    const progressCalls = (job.updateProgress as jest.Mock).mock.calls.map((c) => c[0]);
+    expect(progressCalls.slice(0, 2)).toEqual([10, 20]);
+  });
+
+  it('reports no progress beyond validation when required fields are missing', async () => {
+    const job = makeJob({ recipient: '' });
+    const [settled] = await Promise.allSettled([processPayoutJob(job)]);
+
+    expect(settled.status).toBe('rejected');
+    const progressCalls = (job.updateProgress as jest.Mock).mock.calls.map((c) => c[0]);
+    expect(progressCalls).toEqual([10]);
+  });
+});
