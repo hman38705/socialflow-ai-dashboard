@@ -1,6 +1,6 @@
 import request from 'supertest';
 import express, { Response, NextFunction } from 'express';
-import videoRouter from '../modules/content/routes.video';
+import videoRouter, { ownsJob } from '../modules/content/routes.video';
 
 jest.mock('../middleware/authMiddleware', () => ({
   authMiddleware: (req: any, res: Response, next: NextFunction) => {
@@ -79,5 +79,34 @@ describe('module-tree /video routes auth', () => {
     const listRes = await request(app).get('/video/jobs').set(owner);
     expect(listRes.status).toBe(200);
     expect(listRes.body.jobs.map((j: any) => j.id)).toContain(res.body.jobId);
+  });
+});
+
+describe('ownsJob helper', () => {
+  it('is false when userId is undefined', async () => {
+    const owner = { 'x-test-user': 'u4' };
+    const up = await request(app)
+      .post('/video/upload')
+      .set(owner)
+      .attach('video', Buffer.from('x'), { filename: 'a.mp4', contentType: 'video/mp4' });
+    expect(up.status).toBe(202);
+
+    expect(ownsJob(up.body.jobId, undefined)).toBe(false);
+  });
+
+  it('is false for an unknown jobId', () => {
+    expect(ownsJob('does-not-exist', 'u1')).toBe(false);
+  });
+
+  it('is true only for the recorded owner', async () => {
+    const owner = { 'x-test-user': 'u5' };
+    const up = await request(app)
+      .post('/video/upload')
+      .set(owner)
+      .attach('video', Buffer.from('x'), { filename: 'a.mp4', contentType: 'video/mp4' });
+    expect(up.status).toBe(202);
+
+    expect(ownsJob(up.body.jobId, 'u5')).toBe(true);
+    expect(ownsJob(up.body.jobId, 'u6')).toBe(false);
   });
 });

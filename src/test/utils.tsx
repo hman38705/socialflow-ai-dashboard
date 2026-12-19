@@ -32,6 +32,8 @@ import type { WebhookDelivery } from '../api/models/WebhookDelivery';
 export interface RenderWithProvidersOptions {
   /** Initial MemoryRouter entry. Defaults to '/'. */
   route?: string;
+  /** Alias for `route`, matching MemoryRouter's own prop name. */
+  initialEntries?: string[];
   /**
    * 'authenticated' seeds sessionStorage with a refresh token and mocks
    * AuthService.postAuthRefresh to succeed, so AuthProvider's mount-time
@@ -50,7 +52,12 @@ export interface RenderWithProvidersResult extends RenderResult {
 
 export function renderWithProviders(
   ui: React.ReactElement,
-  { route = '/', authState = 'unauthenticated', posts }: RenderWithProvidersOptions = {},
+  {
+    route = '/',
+    initialEntries,
+    authState = 'unauthenticated',
+    posts,
+  }: RenderWithProvidersOptions = {},
 ): RenderWithProvidersResult {
   if (authState === 'authenticated') {
     sessionStorage.setItem(REFRESH_TOKEN_KEY, 'test-refresh-token');
@@ -75,7 +82,7 @@ export function renderWithProviders(
 
   const user = userEvent.setup();
   const utils = render(
-    <MemoryRouter initialEntries={[route]}>
+    <MemoryRouter initialEntries={initialEntries ?? [route]}>
       <ToastProvider>
         <AuthProvider>
           <PostsProvider>
