@@ -71,26 +71,31 @@ router.use(authMiddleware);
 // Configure multer for video uploads
 const storage = createUploadStorage('videos');
 
-const upload = multer({
+export const ALLOWED_VIDEO_MIMES: string[] = [
+  'video/mp4',
+  'video/mpeg',
+  'video/quicktime',
+  'video/x-msvideo',
+  'video/webm',
+];
+
+export const MAX_VIDEO_UPLOAD_BYTES = 500 * 1024 * 1024; // 500MB max
+
+export const videoUploadOptions: multer.Options = {
   storage,
   limits: {
-    fileSize: 500 * 1024 * 1024, // 500MB max
+    fileSize: MAX_VIDEO_UPLOAD_BYTES,
   },
   fileFilter: (req, file, cb) => {
-    const allowedMimes = [
-      'video/mp4',
-      'video/mpeg',
-      'video/quicktime',
-      'video/x-msvideo',
-      'video/webm',
-    ];
-    if (allowedMimes.includes(file.mimetype)) {
+    if (ALLOWED_VIDEO_MIMES.includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Invalid file type. Only video files are allowed.'));
     }
   },
-});
+};
+
+export const upload = multer(videoUploadOptions);
 
 /**
  * @openapi
