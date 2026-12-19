@@ -203,6 +203,75 @@ describe('TwoFactorSetup secret reveal toggle', () => {
   });
 });
 
+describe('TwoFactorSetup copy-to-clipboard', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let writeTextMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/auth/2fa/setup')) {
+        return Promise.resolve(jsonResponse(setupResponse));
+      }
+      if (url.includes('/api/auth/2fa/verify-setup')) {
+        return Promise.resolve(jsonResponse({ recoveryCodes: setupResponse.recoveryCodes }));
+      }
+      return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function advanceToRecoveryStep() {
+    renderWithProviders(<TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />);
+
+    const nextButton = await screen.findByTestId('btn-next-to-verify');
+    fireEvent.click(nextButton);
+
+    const codeInput = await screen.findByTestId('verify-code-input');
+    fireEvent.change(codeInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+  }
+
+  it('writes the recovery codes to the clipboard and toggles the copied indicator', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    await advanceToRecoveryStep();
+
+    const copyButton = screen.getByTestId('btn-copy-codes');
+    expect(copyButton).toHaveTextContent('Copy codes');
+
+    fireEvent.click(copyButton);
+
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith(setupResponse.recoveryCodes.join('\n'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-copy-codes')).toHaveTextContent('Copied!');
+    });
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-copy-codes')).toHaveTextContent('Copy codes');
+    });
+  });
+});
+
 describe('TwoFactorSetup loading and load error states', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
