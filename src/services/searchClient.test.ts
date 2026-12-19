@@ -143,6 +143,35 @@ describe('searchClient', () => {
     expect(result).toBe(response);
   });
 
+  it('propagates a rejected promise from SearchService unchanged', async () => {
+    const error = new Error('search failed');
+    mockedGetSearch.mockRejectedValue(error);
+
+    await expect(search('term', 10)).rejects.toBe(error);
+  });
+
+  it('passes undefined limit when called without a limit', async () => {
+    mockedGetSearch.mockResolvedValue({ query: 'hello', results: [] } as never);
+
+    await search('hello');
+
+    expect(mockedGetSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'hello', limit: undefined });
+  });
+
+  it('returns the resolved response unchanged', async () => {
+    const response: SearchResponse = {
+      query: 'hello',
+      results: [{ id: 'post-1', type: 'post', title: 'A post' }],
+    };
+
+    mockedGetSearch.mockResolvedValue(response);
+
+    const result = await search('hello', 5);
+
+    expect(result).toBe(response);
+  });
+
   it('passes an empty query through unchanged', async () => {
     const response: SearchResponse = { query: '', results: [] };
 
