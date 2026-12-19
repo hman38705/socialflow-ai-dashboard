@@ -1,4 +1,5 @@
 # Backend Documentation
 
 - [Module architecture](module-architecture.md) — module layout and responsibilities, including the [admin audit-log fields](module-architecture.md#admin-audit-log-fields) contract that lists which admin mutations must write an audit entry and the required entry fields.
+- [Video upload limits and MIME allowlist](video-upload-limits.md) — the 500 MB cap, the five allowed MIME types, and the 400/202 upload responses.
 - [Circuit breaker contract](circuit-breaker-contract.md) — the circuit-breaker contract contributors must follow.
