@@ -100,6 +100,25 @@ describe('TwoFactorSetup secret reveal toggle', () => {
     });
   });
 
+  it('keeps the secret out of the DOM and component state until revealed', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(setupResponse));
+
+    const { container } = renderWithProviders(
+      <TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />
+    );
+
+    const manualSecret = await screen.findByTestId('manual-secret');
+    expect(manualSecret.textContent).not.toContain(SECRET);
+    expect(container.innerHTML).not.toContain(SECRET);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('reveal-toggle'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('manual-secret').textContent).toContain(SECRET);
+    });
+  });
+
   async function advanceToVerifyStep(verifyDeferred: ReturnType<typeof createDeferred<Response>>) {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
@@ -180,6 +199,241 @@ describe('TwoFactorSetup secret reveal toggle', () => {
     await waitFor(() => {
       const button = screen.getByTestId('btn-verify-submit') as HTMLButtonElement;
       expect(button).not.toBeDisabled();
+    });
+  });
+});
+
+describe('TwoFactorSetup recovery codes step', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // ... existing recovery codes tests ...
+
+});
+
+describe('TwoFactorSetup cancel callback', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function reachRecoveryStep(onComplete: () => void) {
+    mockSetupAndVerify(() => Promise.resolve(jsonResponse(verifyResponse)));
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/auth/2fa/setup')) {
+        return Promise.resolve(jsonResponse(setupResponse));
+      }
+      if (url.includes('/api/auth/2fa/verify-setup')) {
+        return Promise.resolve(
+          jsonResponse({ recoveryCodes: setupResponse.recoveryCodes }),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
+    });
+
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <TwoFactorSetup onComplete={onComplete} onCancel={vi.fn()} />,
+    );
+
+    const nextButton = await screen.findByRole('button', { name: /next/i });
+    await user.click(nextButton);
+
+    const codeInput = await screen.findByTestId('verify-code-input');
+    await user.type(codeInput, '123456');
+    await user.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+
+    return user;
+  }
+
+  it('shows the returned recovery codes on the recovery step', async () => {
+    await reachRecoveryStep(vi.fn());
+
+    const list = screen.getByTestId('recovery-codes-list');
+    for (const code of setupResponse.recoveryCodes) {
+      expect(list.textContent).toContain(code);
+    }
+  });
+
+  it('does not invoke onComplete while the saved checkbox is unchecked', async () => {
+    const onComplete = vi.fn();
+    const user = await reachRecoveryStep(onComplete);
+
+    const finishButton = screen.getByTestId('btn-finish') as HTMLButtonElement;
+    expect(finishButton).toBeDisabled();
+
+    await user.click(finishButton);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('invokes onComplete after checking the saved box and confirming', async () => {
+    const onComplete = vi.fn();
+    const user = await reachRecoveryStep(onComplete);
+
+    await user.click(screen.getByTestId('confirm-saved-checkbox'));
+
+    const finishButton = screen.getByTestId('btn-finish') as HTMLButtonElement;
+    await waitFor(() => {
+      expect(finishButton).not.toBeDisabled();
+    });
+
+    await user.click(finishButton);
+
+    await waitFor(() => {
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the qr step', async () => {
+    mockSetupAndVerify(() => Promise.resolve(jsonResponse({ recoveryCodes: [] })));
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the verify step after a failed code submission', async () => {
+    mockSetupAndVerify(() =>
+      Promise.resolve(jsonResponse({ message: 'Invalid code' }, false, 400)),
+    );
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('verify-error');
+
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the recovery step', async () => {
+    mockSetupAndVerify(() =>
+      Promise.resolve(jsonResponse({ recoveryCodes: setupResponse.recoveryCodes })),
+    );
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe('TwoFactorSetup copy-to-clipboard', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let writeTextMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/auth/2fa/setup')) {
+        return Promise.resolve(jsonResponse(setupResponse));
+      }
+      if (url.includes('/api/auth/2fa/verify-setup')) {
+        return Promise.resolve(jsonResponse({ recoveryCodes: setupResponse.recoveryCodes }));
+      }
+      return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function advanceToRecoveryStep() {
+    renderWithProviders(<TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />);
+
+    const nextButton = await screen.findByTestId('btn-next-to-verify');
+    fireEvent.click(nextButton);
+
+    const codeInput = await screen.findByTestId('verify-code-input');
+    fireEvent.change(codeInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+  }
+
+  it('writes the recovery codes to the clipboard and toggles the copied indicator', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    await advanceToRecoveryStep();
+
+    const copyButton = screen.getByTestId('btn-copy-codes');
+    expect(copyButton).toHaveTextContent('Copy codes');
+
+    fireEvent.click(copyButton);
+
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith(setupResponse.recoveryCodes.join('\n'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-copy-codes')).toHaveTextContent('Copied!');
+    });
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-copy-codes')).toHaveTextContent('Copy codes');
     });
   });
 });

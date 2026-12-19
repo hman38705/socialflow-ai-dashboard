@@ -42,9 +42,11 @@ jest.mock('../lib/prisma', () => ({
 
 // ── Imports ────────────────────────────────────────────────────────────────
 
+import { createHash } from 'crypto';
 import { Job } from 'bullmq';
 import { processPayoutJob } from '../jobs/payoutJob';
 import { PayoutJobData } from '../queues/payoutQueue';
+import { payoutJobSucceededTotal } from '../lib/metrics';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -259,6 +261,50 @@ describe('processPayoutJob – idempotency key handling', () => {
     // Result should indicate this was a skip
     expect(result.skipped).toBe(true);
     expect(result.success).toBe(true);
+  });
+
+  it('skips submission when a PayoutTransaction with the derived hash already exists', async () => {
+    const job = makeJob(
+      { groupId: 'grp-dup', amount: 321, recipient: 'addr-dup', currency: 'XLM', recipientType: 'crypto' },
+      'job-dup-1',
+    );
+
+    // Derive the same hash the processor computes for this job
+    const payload = `job-dup-1|grp-dup|addr-dup|321|XLM`;
+    const derivedHash = `stellar-tx-${createHash('sha256').update(payload).digest('hex')}`;
+
+    // Seed an existing PayoutTransaction with the derived hash
+    mockPayoutTransactionFindUnique.mockResolvedValue({
+      id: 'existing-tx-dup',
+      transactionHash: derivedHash,
+      status: 'pending',
+    });
+
+    const incSpy = jest.spyOn(payoutJobSucceededTotal, 'inc');
+    const progressSpy = jest.spyOn(job, 'updateProgress');
+
+    const promise = processPayoutJob(job);
+    await jest.runAllTimersAsync();
+    const result = await promise;
+
+    // Lookup must be keyed on the derived hash
+    expect(mockPayoutTransactionFindUnique).toHaveBeenCalledWith({
+      where: { transactionHash: derivedHash },
+    });
+    // Duplicate path: no new record, no submission/confirmation update
+    expect(mockPayoutTransactionCreate).not.toHaveBeenCalled();
+    expect(mockPayoutTransactionUpdate).not.toHaveBeenCalled();
+    // Submission stage (progress 80) must never be reached
+    expect(progressSpy).not.toHaveBeenCalledWith(80);
+    // Succeeded counter must not be incremented on the duplicate path
+    expect(incSpy).not.toHaveBeenCalled();
+    // Job still resolves successfully
+    expect(result.success).toBe(true);
+    expect(result.skipped).toBe(true);
+    expect(result.transactionHash).toBe(derivedHash);
+
+    incSpy.mockRestore();
+    progressSpy.mockRestore();
   });
 
   it('checks for duplicates before creating a new transaction', async () => {

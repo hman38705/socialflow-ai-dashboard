@@ -71,6 +71,62 @@ services:
     image: redis:7-alpine
 ```
 
+## Upload directory bootstrap
+
+At startup the server calls `initDirectories()` (`backend/src/shared/utils/initDirectories.ts`),
+which creates the following directories relative to the process working directory
+(`process.cwd()`) using `fs.mkdir(..., { recursive: true })`:
+
+| Directory | Purpose |
+|---|---|
+| `uploads/videos` | Uploaded source video files |
+| `uploads/transcoded` | Transcoded video output |
+| `uploads/tts` | Generated text-to-speech audio |
+
+Because the container runs as the non-root user `appuser`, the `uploads` directory must be
+writable by that user. Mount a writable volume so the directories persist across container
+restarts and are not lost when the container is recreated.
+
+### Docker
+
+```bash
+docker run --rm \
+  -p 3001:3001 \
+  --env-file .env \
+  -v socialflow-uploads:/app/uploads \
+  socialflow-backend
+```
+
+### Docker Compose
+
+```yaml
+services:
+  backend:
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  uploads:
+```
+
+### Kubernetes
+
+```yaml
+spec:
+  containers:
+    - name: backend
+      volumeMounts:
+        - name: uploads
+          mountPath: /app/uploads
+  volumes:
+    - name: uploads
+      persistentVolumeClaim:
+        claimName: socialflow-uploads
+```
+
+The mounted volume (or `emptyDir`) must be writable by the container's non-root user; if the
+volume is read-only or owned by another UID, `initDirectories()` logs an error and uploads fail.
+
 ## Image size verification
 
 ```bash

@@ -195,6 +195,53 @@ describe('redactSensitiveFields', () => {
       expect(items[1].password).toBe('[REDACTED]');
       expect(items[2]).toBe('str');
     });
+
+    it('redacts sensitive keys inside an array of objects', () => {
+      const input = {
+        accounts: [
+          { id: 1, apiKey: 'key-1', profile: { name: 'Alice' } },
+          { id: 2, apiKey: 'key-2', profile: { name: 'Bob' } },
+        ],
+      };
+      const output = redactSensitiveFields(input);
+      const accounts = output.accounts as any[];
+      expect(accounts[0].apiKey).toBe('[REDACTED]');
+      expect(accounts[1].apiKey).toBe('[REDACTED]');
+      expect(accounts[0].id).toBe(1);
+      expect(accounts[1].profile.name).toBe('Bob');
+    });
+
+    it('redacts nested arrays and objects recursively', () => {
+      const input = {
+        groups: [
+          {
+            name: 'g1',
+            members: [
+              { name: 'Alice', token: 'tok-1' },
+              [{ name: 'Bob', secret: 'shh' }],
+            ],
+          },
+        ],
+      };
+      const output = redactSensitiveFields(input);
+      const groups = output.groups as any[];
+      expect(groups[0].members[0].token).toBe('[REDACTED]');
+      expect(groups[0].members[0].name).toBe('Alice');
+      expect(groups[0].members[1][0].secret).toBe('[REDACTED]');
+      expect(groups[0].members[1][0].name).toBe('Bob');
+    });
+
+    it('does not mutate the input object when redacting arrays', () => {
+      const input = {
+        users: [{ name: 'Alice', password: 'pw1' }],
+        nested: [[{ token: 'tok' }]],
+      };
+      const snapshot = JSON.parse(JSON.stringify(input));
+      const output = redactSensitiveFields(input);
+      expect(input).toEqual(snapshot);
+      expect((output.users as any[])[0].password).toBe('[REDACTED]');
+      expect((output.nested as any[])[0][0].token).toBe('[REDACTED]');
+    });
   });
 
   // ── Allowlist passthrough ─────────────────────────────────────────────────
@@ -255,6 +302,119 @@ describe('redactSensitiveFields', () => {
       redactSensitiveFields(input);
       expect(item.password).toBe('pw');
     });
+
+    it('leaves the input deeply equal to its pre-call snapshot', () => {
+      const input = {
+        password: 'top-secret',
+        user: { name: 'Alice', credentials: { token: 'tok', apiKey: 'key' } },
+        users: [
+          { name: 'Bob', password: 'pw1', nested: { secret: 's1' } },
+          { name: 'Carol', password: 'pw2' },
+        ],
+        tags: ['a', 'b'],
+      };
+      const snapshot = JSON.parse(JSON.stringify(input));
+
+      redactSensitiveFields(input);
+
+      expect(input).toEqual(snapshot);
+    });
+
+    it('returns a new object reference rather than the input', () => {
+      const input = { password: 'secret', name: 'Alice' };
+      const output = redactSensitiveFields(input);
+
+      expect(output).not.toBe(input);
+      expect(output).toEqual({ password: '[REDACTED]', name: 'Alice' });
+    });
+
+    it('returns new references for nested objects and arrays of objects', () => {
+      const nested = { secret: 's', value: 1 };
+      const item = { password: 'pw', name: 'Bob' };
+      const input = { nested, list: [item] };
+
+      const output = redactSensitiveFields(input);
+
+      expect(output).not.toBe(input);
+      expect(output.nested).not.toBe(nested);
+      expect(output.list).not.toBe(input.list);
+      expect((output.list as any[])[0]).not.toBe(item);
+      expect((output.nested as any).secret).toBe('[REDACTED]');
+      expect((output.list as any[])[0].password).toBe('[REDACTED]');
+      expect(nested.secret).toBe('s');
+      expect(item.password).toBe('pw');
+    });
+  });
+
+  // ── Recursive redaction (nested objects + arrays) ─────────────────────────
+  describe('recursive redaction of nested objects and arrays', () => {
+    it('redacts sensitive keys in objects nested inside arrays at multiple depths', () => {
+      const input = {
+        org: {
+          members: [
+            {
+              name: 'Alice',
+              sessions: [{ accessToken: 'tok-1', ip: '1.2.3.4' }],
+            },
+          ],
+        },
+      };
+      const output = redactSensitiveFields(input);
+      const session = (output as any).org.members[0].sessions[0];
+      expect(session.accessToken).toBe('[REDACTED]');
+      expect(session.ip).toBe('1.2.3.4');
+      expect((output as any).org.members[0].name).toBe('Alice');
+    });
+
+    it('redacts sensitive keys in arrays nested inside arrays', () => {
+      const input = {
+        groups: [[{ apiKey: 'k1', label: 'a' }], [{ apiKey: 'k2', label: 'b' }]],
+      };
+      const output = redactSensitiveFields(input);
+      const groups = (output as any).groups;
+      expect(groups[0][0].apiKey).toBe('[REDACTED]');
+      expect(groups[1][0].apiKey).toBe('[REDACTED]');
+      expect(groups[0][0].label).toBe('a');
+      expect(groups[1][0].label).toBe('b');
+    });
+
+    it('redacts sensitive keys at several depths in one payload', () => {
+      const input = {
+        password: 'top',
+        level1: {
+          token: 'l1',
+          level2: {
+            secret: 'l2',
+            level3: { api_key: 'l3', keep: 'yes' },
+          },
+        },
+      };
+      const output = redactSensitiveFields(input);
+      expect(output.password).toBe('[REDACTED]');
+      expect((output as any).level1.token).toBe('[REDACTED]');
+      expect((output as any).level1.level2.secret).toBe('[REDACTED]');
+      expect((output as any).level1.level2.level3.api_key).toBe('[REDACTED]');
+      expect((output as any).level1.level2.level3.keep).toBe('yes');
+    });
+
+    it('leaves the input object unchanged after redacting nested structures', () => {
+      const input = {
+        user: { password: 'pw', profile: { token: 'tok' } },
+        list: [{ secret: 's', name: 'Bob' }],
+      };
+      const snapshot = JSON.parse(JSON.stringify(input));
+      redactSensitiveFields(input);
+      expect(input).toEqual(snapshot);
+    });
+
+    it('passes non-sensitive nested fields through untouched', () => {
+      const input = {
+        user: { name: 'Alice', meta: { role: 'admin', tags: ['x', 'y'] } },
+        items: [{ id: 1, active: true }],
+      };
+      const output = redactSensitiveFields(input);
+      expect(output).toEqual(input);
+    });
   });
 
   // ── Edge cases ────────────────────────────────────────────────────────────
@@ -298,6 +458,41 @@ describe('redactSensitiveFields', () => {
       const target = '/path?page=2&token=abc&sort=asc#section';
       const output = redactUrlQueryParams(target);
       expect(output).toBe('/path?page=2&token=[REDACTED]&sort=asc#section');
+    });
+
+    it('redacts percent-encoded sensitive keys', () => {
+      const url = 'https://example.com/api?%74oken=abc123&page=2#frag';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?%74oken=[REDACTED]&page=2#frag');
+    });
+
+    it('redacts percent-encoded underscore in sensitive keys', () => {
+      const url = 'https://example.com/api?access%5Ftoken=abc123&page=2';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?access%5Ftoken=[REDACTED]&page=2');
+    });
+
+    it('redacts plus-encoded sensitive keys', () => {
+      const url = 'https://example.com/api?access+token=abc123&page=2#frag';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?access+token=[REDACTED]&page=2#frag');
+    });
+
+    it('does not throw on malformed percent-encoding and leaves the input unchanged', () => {
+      const url = 'https://example.com/api?%E0%A4%A=abc&page=2#frag';
+      let output: string | undefined;
+      expect(() => {
+        output = redactUrlQueryParams(url);
+      }).not.toThrow();
+      expect(output).toBe(url);
+    });
+
+    it('preserves non-sensitive params, ordering and fragment alongside encoded keys', () => {
+      const url = 'https://example.com/search?page=2&%74oken=abc&sort=asc&limit=10#results';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe(
+        'https://example.com/search?page=2&%74oken=[REDACTED]&sort=asc&limit=10#results'
+      );
     });
 
     it('returns a plain path unchanged', () => {

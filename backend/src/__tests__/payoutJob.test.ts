@@ -131,7 +131,12 @@ jest.mock('../utils/LockService', () => ({
 
 import { LockService } from '../utils/LockService';
 import { processPayoutJob } from '../jobs/payoutJob';
-import { payoutJobFailedTotal, payoutJobDurationSeconds } from '../lib/metrics';
+import {
+  payoutJobAttemptedTotal,
+  payoutJobSucceededTotal,
+  payoutJobFailedTotal,
+  payoutJobDurationSeconds,
+} from '../lib/metrics';
 
 const withLock = LockService.withLock as jest.Mock;
 
@@ -226,6 +231,98 @@ describe('processPayoutJob – missing currency validation (issue #2230)', () =>
     expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
     expect(prisma.payoutTransaction.update).not.toHaveBeenCalled();
     expect(withLock).not.toHaveBeenCalled();
+  });
+});
+
+// ── Validation rejections (issue #2174) ───────────────────────────────────
+
+describe('processPayoutJob – validation rejections (issue #2174)', () => {
+  let incSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    withLock.mockClear();
+    incSpy = jest
+      .spyOn(payoutJobFailedTotal, 'inc')
+      .mockImplementation(() => undefined as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const missingFieldCases: Array<[string, Partial<PayoutJobData>]> = [
+    ['groupId', { groupId: '' }],
+    ['recipient', { recipient: '' }],
+    ['recipientType', { recipientType: '' }],
+    ['currency', { currency: '' }],
+  ];
+
+  it.each(missingFieldCases)(
+    'rejects with "Missing required payout fields" when %s is missing',
+    async (_field, override) => {
+      const { prisma } = require('../lib/prisma');
+      prisma.payoutTransaction.create.mockClear();
+
+      await expect(processPayoutJob(makePayoutJob(override))).rejects.toThrow(
+        'Failed to process payout: Missing required payout fields',
+      );
+
+      expect(incSpy).toHaveBeenCalledTimes(1);
+      expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+      expect(withLock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['zero', 0],
+    ['negative', -25],
+  ])(
+    'rejects with "Payout amount must be greater than 0" for %s amounts',
+    async (_label, amount) => {
+      const { prisma } = require('../lib/prisma');
+      prisma.payoutTransaction.create.mockClear();
+
+      await expect(processPayoutJob(makePayoutJob({ amount }))).rejects.toThrow(
+        'Failed to process payout: Payout amount must be greater than 0',
+      );
+
+      expect(incSpy).toHaveBeenCalledTimes(1);
+      expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+      expect(withLock).not.toHaveBeenCalled();
+    },
+  );
+});
+
+// ── Metrics increments (issue #2206) ──────────────────────────────────────
+
+describe('processPayoutJob – metrics increments (issue #2206)', () => {
+  beforeEach(() => {
+    withLock.mockClear();
+    jest.spyOn(payoutJobAttemptedTotal, 'inc').mockImplementation(() => undefined as any);
+    jest.spyOn(payoutJobSucceededTotal, 'inc').mockImplementation(() => undefined as any);
+    jest.spyOn(payoutJobFailedTotal, 'inc').mockImplementation(() => undefined as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('increments attempted and succeeded counters once on success', async () => {
+    await processPayoutJob(makePayoutJob());
+
+    expect(payoutJobAttemptedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobSucceededTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobFailedTotal.inc).not.toHaveBeenCalled();
+  });
+
+  it('increments attempted and failed counters once on failure', async () => {
+    await expect(processPayoutJob(makePayoutJob({ groupId: '' }))).rejects.toThrow(
+      /Missing required payout fields/,
+    );
+
+    expect(payoutJobAttemptedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobFailedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobSucceededTotal.inc).not.toHaveBeenCalled();
   });
 });
 
