@@ -370,5 +370,22 @@ describe('redactSensitiveFields', () => {
       const output = redactUrlQueryParams(target);
       expect(output).toBe('/path?page=2&token=[REDACTED]&sort=asc#section');
     });
+
+    it('returns a plain path unchanged', () => {
+      expect(redactUrlQueryParams('/api/items/42')).toBe('/api/items/42');
+    });
+
+    it('returns a query-less full URL unchanged', () => {
+      const url = 'https://example.com/api/items/42';
+      expect(redactUrlQueryParams(url)).toBe(url);
+    });
+
+    it('returns an empty string unchanged', () => {
+      expect(redactUrlQueryParams('')).toBe('');
+    });
+
+    it('returns a fragment-only URL unchanged', () => {
+      expect(redactUrlQueryParams('#section-1')).toBe('#section-1');
+    });
   });
 });

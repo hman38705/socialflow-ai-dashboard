@@ -136,4 +136,25 @@ describe('searchClient', () => {
 
     expect(result).toBe(response);
   });
+
+  it('passes an empty query through unchanged', async () => {
+    const response: SearchResponse = { query: '', results: [] };
+
+    mockedGetSearch.mockResolvedValue(response);
+
+    const result = await search('', 10);
+
+    expect(mockedGetSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: '', limit: 10 });
+    expect(mockedGetSearch.mock.calls[0][0].q).toBe('');
+    expect(result).toBe(response);
+  });
+
+  it('does not trim or alter the q argument', async () => {
+    mockedGetSearch.mockResolvedValue({ query: '  spaced  ', results: [] } as never);
+
+    await search('  spaced  ', 5);
+
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: '  spaced  ', limit: 5 });
+  });
 });
