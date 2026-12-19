@@ -1,20 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import path from 'path';
 
-const mkdirMock = vi.fn();
-const loggerErrorMock = vi.fn();
-const loggerInfoMock = vi.fn();
-const loggerWarnMock = vi.fn();
-const loggerDebugMock = vi.fn();
-const createLoggerMock = vi.fn();
+const mkdirMock = jest.fn();
+const loggerErrorMock = jest.fn();
+const loggerInfoMock = jest.fn();
+const loggerWarnMock = jest.fn();
+const loggerDebugMock = jest.fn();
+const createLoggerMock = jest.fn();
 
-vi.mock('fs/promises', () => ({
+jest.mock('fs/promises', () => ({
   __esModule: true,
   default: { mkdir: (...args: unknown[]) => mkdirMock(...args) },
   mkdir: (...args: unknown[]) => mkdirMock(...args),
 }));
 
-vi.mock('../shared/lib/logger', () => ({
+jest.mock('../shared/lib/logger', () => ({
   createLogger: (...args: unknown[]) => {
     createLoggerMock(...args);
     return {
