@@ -56,4 +56,30 @@ describe('Breadcrumbs', () => {
 
     expect(nav).toBeInTheDocument();
   });
+
+  it('marks decorative chevron separators as aria-hidden', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const items = screen.getAllByRole('listitem');
+    const chevrons = items
+      .map((item) => item.querySelector('svg'))
+      .filter((svg): svg is SVGElement => svg !== null);
+
+    expect(chevrons).toHaveLength(items.length - 1);
+    chevrons.forEach((chevron) => {
+      expect(chevron).toHaveAttribute('aria-hidden', 'true');
+    });
+  });
+
+  it('renders the final crumb as a non-link span with aria-current="page"', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const items = screen.getAllByRole('listitem');
+    const lastItem = items[items.length - 1];
+    const current = lastItem.querySelector('[aria-current="page"]');
+
+    expect(current).not.toBeNull();
+    expect(current?.tagName).toBe('SPAN');
+    expect(lastItem.querySelector('a')).toBeNull();
+  });
 });
