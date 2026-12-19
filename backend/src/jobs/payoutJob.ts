@@ -21,7 +21,7 @@ const logger = createLogger('payout-job');
  * By computing it deterministically before submission we can detect
  * duplicate retries and avoid paying a user twice.
  */
-function deriveTransactionHash(data: {
+export function deriveTransactionHash(data: {
   groupId: string;
   amount: number;
   recipient: string;
