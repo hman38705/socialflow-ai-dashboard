@@ -62,6 +62,20 @@ describe('Breadcrumbs', () => {
     expect(nav).toBeInTheDocument();
   });
 
+  it('marks decorative chevron separators as aria-hidden', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const items = screen.getAllByRole('listitem');
+    const chevrons = items
+      .map((item) => item.querySelector('svg'))
+      .filter((svg): svg is SVGElement => svg !== null);
+
+    expect(chevrons).toHaveLength(items.length - 1);
+    chevrons.forEach((chevron) => {
+      expect(chevron).toHaveAttribute('aria-hidden', 'true');
+    });
+  });
+
   it('exposes the breadcrumb accessibility attributes for a multi-level route', () => {
     renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
 
@@ -113,7 +127,7 @@ describe('Breadcrumbs', () => {
     expect(links[0]).toHaveAttribute('href', '/settings');
   });
 
-  it('renders the final crumb as a non-link with aria-current="page"', () => {
+  it('renders the final crumb as a non-link span with aria-current="page"', () => {
     renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
 
     const items = screen.getAllByRole('listitem');
@@ -121,7 +135,7 @@ describe('Breadcrumbs', () => {
     const current = lastItem.querySelector('[aria-current="page"]');
 
     expect(current).not.toBeNull();
-    expect(current?.tagName).not.toBe('A');
+    expect(current?.tagName).toBe('SPAN');
     expect(current).toHaveTextContent('Profile');
     expect(lastItem.querySelector('a')).toBeNull();
   });

@@ -11,13 +11,14 @@ jest.mock('../services/serviceFactory', () => ({
 const mockLoggerInfo = jest.fn();
 const mockLoggerError = jest.fn();
 const mockLoggerDebug = jest.fn();
+const mockCreateLogger = jest.fn(() => ({
+  info: mockLoggerInfo,
+  error: mockLoggerError,
+  debug: mockLoggerDebug,
+}));
 
 jest.mock('../lib/logger', () => ({
-  createLogger: jest.fn(() => ({
-    info: mockLoggerInfo,
-    error: mockLoggerError,
-    debug: mockLoggerDebug,
-  })),
+  createLogger: (...args: unknown[]) => mockCreateLogger(...args),
 }));
 
 import { getHealthService } from '../services/serviceFactory';
@@ -33,6 +34,7 @@ beforeEach(() => {
   mockLoggerInfo.mockClear();
   mockLoggerError.mockClear();
   mockLoggerDebug.mockClear();
+  mockCreateLogger.mockClear();
   (getHealthService as jest.Mock).mockReturnValue({ getSystemStatus: mockGetSystemStatus });
   mockGetSystemStatus.mockResolvedValue({
     overallStatus: 'healthy',
@@ -340,6 +342,43 @@ describe('healthMonitoringJob — alert threshold evaluation', () => {
     }
 
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(5);
+  });
+});
+
+// ── logger context ────────────────────────────────────────────────────────────
+
+describe('healthMonitoringJob — logger context', () => {
+  it('creates the logger with the healthMonitoringJob context', () => {
+    expect(mockCreateLogger).toHaveBeenCalledWith('healthMonitoringJob');
+  });
+
+  it('logs the start event through the healthMonitoringJob logger', async () => {
+    await startHealthMonitoringJob();
+
+    expect(mockCreateLogger).toHaveBeenCalledWith('healthMonitoringJob');
+    expect(mockLoggerInfo).toHaveBeenCalledWith('Health monitoring job started', {
+      intervalMs: 300000,
+    });
+  });
+
+  it('logs the stop event through the healthMonitoringJob logger', async () => {
+    await startHealthMonitoringJob();
+    await stopHealthMonitoringJob();
+
+    expect(mockCreateLogger).toHaveBeenCalledWith('healthMonitoringJob');
+    expect(mockLoggerInfo).toHaveBeenCalledWith('Health monitoring job stopped');
+  });
+
+  it('logs the error message when the health check fails', async () => {
+    mockGetSystemStatus.mockRejectedValue(new Error('Health check failed unexpectedly'));
+
+    await startHealthMonitoringJob();
+    await jest.runOnlyPendingTimersAsync();
+
+    expect(mockCreateLogger).toHaveBeenCalledWith('healthMonitoringJob');
+    expect(mockLoggerError).toHaveBeenCalledWith('Health monitoring job failed', {
+      error: 'Health check failed unexpectedly',
+    });
   });
 });
 
