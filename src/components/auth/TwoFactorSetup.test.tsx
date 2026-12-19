@@ -183,3 +183,77 @@ describe('TwoFactorSetup secret reveal toggle', () => {
     });
   });
 });
+
+describe('TwoFactorSetup verifySetupCode error handling', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function renderAtVerifyStep(verifyResponses: Response[]) {
+    let verifyCall = 0;
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/auth/2fa/setup')) {
+        return Promise.resolve(jsonResponse(setupResponse));
+      }
+      if (url.includes('/api/auth/2fa/verify-setup')) {
+        const next = verifyResponses[Math.min(verifyCall, verifyResponses.length - 1)];
+        verifyCall += 1;
+        return Promise.resolve(next);
+      }
+      return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
+    });
+
+    renderWithProviders(<TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />);
+
+    const nextButton = await screen.findByTestId('btn-next-to-verify');
+    fireEvent.click(nextButton);
+
+    const codeInput = await screen.findByTestId('verify-code-input');
+    fireEvent.change(codeInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+  }
+
+  it('displays the server message when verification fails', async () => {
+    await renderAtVerifyStep([
+      jsonResponse({ message: 'Invalid authentication code' }, false, 400),
+    ]);
+
+    const error = await screen.findByTestId('verify-error');
+    expect(error).toHaveTextContent('Invalid authentication code');
+  });
+
+  it('displays the default fallback message when the error body has no message', async () => {
+    await renderAtVerifyStep([jsonResponse({}, false, 400)]);
+
+    const error = await screen.findByTestId('verify-error');
+    expect(error).toHaveTextContent('Verification failed');
+  });
+
+  it('clears the error after a subsequent successful verify', async () => {
+    await renderAtVerifyStep([
+      jsonResponse({ message: 'Invalid authentication code' }, false, 400),
+      jsonResponse({ recoveryCodes: ['AAAA-BBBB', 'CCCC-DDDD'] }),
+    ]);
+
+    const error = await screen.findByTestId('verify-error');
+    expect(error).toHaveTextContent('Invalid authentication code');
+
+    const codeInput = screen.getByTestId('verify-code-input');
+    fireEvent.change(codeInput, { target: { value: '654321' } });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('verify-error')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByTestId('step-recovery')).toBeInTheDocument();
+  });
+});
