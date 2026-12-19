@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchService } from '../api/services/SearchService';
 import type { SearchResponse, SearchResultItem } from '../api/services/SearchService';
 import { search } from './searchClient';
+import type { SearchEntityType } from './searchClient';
 
 vi.mock('../api/services/SearchService', () => ({
   SearchService: {
@@ -113,5 +114,29 @@ describe('searchClient', () => {
     expect(mockedGetSearch).toHaveBeenCalledWith(
       expect.objectContaining({ q: 'hello', limit: 10 }),
     );
+  });
+
+  it('accepts every SearchEntityType member in a SearchResponse', () => {
+    const entityTypes: SearchEntityType[] = ['post', 'media', 'webhook'];
+
+    const response: SearchResponse = {
+      query: 'term',
+      results: entityTypes.map((type) => ({
+        id: `${type}-1`,
+        type,
+        title: `A ${type}`,
+      })),
+    };
+
+    expect(response.results.map((item) => item.type)).toEqual(entityTypes);
+  });
+
+  it('forwards q and limit unchanged to SearchService.getSearch', async () => {
+    mockedGetSearch.mockResolvedValue({ query: 'term', results: [] } as never);
+
+    await search('term', 42);
+
+    expect(mockedGetSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'term', limit: 42 });
   });
 });

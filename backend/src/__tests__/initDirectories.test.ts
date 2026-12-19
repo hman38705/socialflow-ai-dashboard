@@ -97,6 +97,19 @@ describe('initDirectories', () => {
     );
   });
 
+  it('logs one success message per directory', async () => {
+    await initDirectories();
+
+    const expectedDirs = ['videos', 'transcoded', 'tts'].map((dir) =>
+      path.join(process.cwd(), 'uploads', dir)
+    );
+
+    expect(loggerInfoMock).toHaveBeenCalledTimes(3);
+    expectedDirs.forEach((dir) => {
+      expect(loggerInfoMock).toHaveBeenCalledWith(`Directory ensured: ${dir}`);
+    });
+  });
+
   it('logs an error and does not throw when mkdir fails', async () => {
     const error = new Error('permission denied');
     mkdirMock.mockRejectedValue(error);
