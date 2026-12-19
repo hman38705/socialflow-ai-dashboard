@@ -21,6 +21,10 @@ export async function startHealthMonitoringJob(): Promise<void> {
     }
   }, intervalMs);
 
+  // Do not keep the event loop alive solely for this background interval, so
+  // processes (e.g. tests) can exit cleanly without calling stopHealthMonitoringJob.
+  healthMonitoringInterval.unref();
+
   logger.info('Health monitoring job started', { intervalMs });
 }
 
