@@ -8,10 +8,37 @@ import { authMiddleware, AuthRequest } from '../../auth/middleware/authMiddlewar
 
 const router = Router();
 
-// jobId -> owning userId; jobs are only visible to the user who created them
+/**
+ * jobId -> owning userId; jobs are only visible to the user who created them.
+ *
+ * The map is bounded to MAX_JOB_OWNERS entries to keep memory flat under
+ * repeated uploads. Insertion order is used for eviction: once the cap is
+ * reached the oldest entry is dropped first (FIFO). Entries are also removed
+ * as soon as a job reaches a terminal state (completed/failed) or is deleted,
+ * so evicted or finished jobs are no longer reported as owned by `ownsJob`.
+ */
+const MAX_JOB_OWNERS = 1000;
 const jobOwners = new Map<string, string>();
+
+const recordJobOwner = (jobId: string, userId: string) => {
+  // Re-inserting refreshes the entry's position so it is evicted last.
+  jobOwners.delete(jobId);
+  jobOwners.set(jobId, userId);
+  while (jobOwners.size > MAX_JOB_OWNERS) {
+    const oldest = jobOwners.keys().next().value;
+    if (oldest === undefined) break;
+    jobOwners.delete(oldest);
+  }
+};
+
+const forgetJobOwner = (jobId: string) => {
+  jobOwners.delete(jobId);
+};
+
 const ownsJob = (jobId: string, userId: string | undefined) =>
   !!userId && jobOwners.get(jobId) === userId;
+
+const TERMINAL_JOB_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 /**
  * @openapi
@@ -112,7 +139,7 @@ router.post('/upload', upload.single('video'), async (req: AuthRequest, res: Res
 
     // Create transcoding job
     const jobId = await videoService.createTranscodingJob(inputPath, options, req.user!.id);
-    jobOwners.set(jobId, req.user!.id);
+    recordJobOwner(jobId, req.user!.id);
 
     res.status(202).json({
       message: 'Video uploaded successfully. Transcoding started.',
@@ -169,6 +196,10 @@ router.get('/job/:jobId', async (req: AuthRequest, res: Response) => {
     return res.status(404).json({ error: 'Job not found' });
   }
 
+  if (TERMINAL_JOB_STATUSES.has(job.status)) {
+    forgetJobOwner(jobId);
+  }
+
   res.json(job);
 });
 
@@ -192,7 +223,13 @@ router.get('/job/:jobId', async (req: AuthRequest, res: Response) => {
  *                     $ref: '#/components/schemas/VideoJob'
  */
 router.get('/jobs', async (req: AuthRequest, res: Response) => {
-  const jobs = (await videoService.getAllJobs()).filter((j) => ownsJob(j.id, req.user?.id));
+  const jobs = (await videoService.getAllJobs()).filter((j) => {
+    if (!ownsJob(j.id, req.user?.id)) return false;
+    if (TERMINAL_JOB_STATUSES.has(j.status)) {
+      forgetJobOwner(j.id);
+    }
+    return true;
+  });
   res.json({ jobs });
 });
 
@@ -208,6 +245,7 @@ router.delete('/job/:jobId', async (req: AuthRequest, res: Response) => {
     return res.status(404).json({ error: 'Job not found' });
   }
 
+  forgetJobOwner(jobId);
   res.json({ message: 'Job cancelled successfully' });
 });
 
@@ -230,4 +268,6 @@ router.get('/queue/status', async (req: Request, res: Response) => {
   }
 });
 
+export { MAX_JOB_OWNERS, jobOwners, ownsJob, recordJobOwner, forgetJobOwner };
+export const videoRouter = router;
 export default router;
