@@ -62,6 +62,43 @@ describe('Breadcrumbs', () => {
     expect(nav).toBeInTheDocument();
   });
 
+  it('marks decorative chevron separators as aria-hidden', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const items = screen.getAllByRole('listitem');
+    const chevrons = items
+      .map((item) => item.querySelector('svg'))
+      .filter((svg): svg is SVGElement => svg !== null);
+
+    expect(chevrons).toHaveLength(items.length - 1);
+    chevrons.forEach((chevron) => {
+      expect(chevron).toHaveAttribute('aria-hidden', 'true');
+    });
+  });
+
+  it('exposes the breadcrumb accessibility attributes for a multi-level route', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav).toHaveAttribute('aria-label', 'Breadcrumb');
+
+    const items = screen.getAllByRole('listitem');
+    expect(items.length).toBeGreaterThan(1);
+
+    // Every separator chevron is decorative and hidden from assistive tech
+    const separators = nav.querySelectorAll('svg');
+    expect(separators.length).toBe(items.length - 1);
+    separators.forEach((separator) => {
+      expect(separator).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    // Only the final crumb is marked as the current page
+    const current = nav.querySelectorAll('[aria-current]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAttribute('aria-current', 'page');
+    expect(current[0].textContent?.trim()).toBe('Profile');
+  });
+
   it('renders a single non-link crumb with no separator for a top-level route', () => {
     const { container } = renderWithProviders(<Breadcrumbs />, { initialEntries: ['/analytics'] });
 
@@ -90,7 +127,7 @@ describe('Breadcrumbs', () => {
     expect(links[0]).toHaveAttribute('href', '/settings');
   });
 
-  it('renders the final crumb as a non-link with aria-current="page"', () => {
+  it('renders the final crumb as a non-link span with aria-current="page"', () => {
     renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
 
     const items = screen.getAllByRole('listitem');
@@ -98,7 +135,7 @@ describe('Breadcrumbs', () => {
     const current = lastItem.querySelector('[aria-current="page"]');
 
     expect(current).not.toBeNull();
-    expect(current?.tagName).not.toBe('A');
+    expect(current?.tagName).toBe('SPAN');
     expect(current).toHaveTextContent('Profile');
     expect(lastItem.querySelector('a')).toBeNull();
   });
