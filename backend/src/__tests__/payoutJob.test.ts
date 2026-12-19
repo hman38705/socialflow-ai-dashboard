@@ -95,7 +95,7 @@ jest.mock('../utils/LockService', () => ({
 
 import { LockService } from '../utils/LockService';
 import { processPayoutJob } from '../jobs/payoutJob';
-import { payoutJobFailedTotal } from '../lib/metrics';
+import { payoutJobFailedTotal, payoutJobDurationSeconds } from '../lib/metrics';
 
 const withLock = LockService.withLock as jest.Mock;
 
@@ -190,5 +190,38 @@ describe('processPayoutJob – missing currency validation (issue #2230)', () =>
     expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
     expect(prisma.payoutTransaction.update).not.toHaveBeenCalled();
     expect(withLock).not.toHaveBeenCalled();
+  });
+});
+
+// ── Duration timer tests (issue #2214) ────────────────────────────────────
+
+describe('processPayoutJob – duration timer (issue #2214)', () => {
+  const endTimer = jest.fn();
+
+  beforeEach(() => {
+    endTimer.mockClear();
+    jest
+      .spyOn(payoutJobDurationSeconds, 'startTimer')
+      .mockReturnValue(endTimer as unknown as () => number);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('starts the timer once per payout attempt and ends it on success', async () => {
+    await processPayoutJob(makePayoutJob());
+
+    expect(payoutJobDurationSeconds.startTimer).toHaveBeenCalledTimes(1);
+    expect(endTimer).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the timer when validation throws', async () => {
+    await expect(processPayoutJob(makePayoutJob({ groupId: '' }))).rejects.toThrow(
+      /Missing required payout fields/,
+    );
+
+    expect(payoutJobDurationSeconds.startTimer).toHaveBeenCalledTimes(1);
+    expect(endTimer).toHaveBeenCalledTimes(1);
   });
 });
