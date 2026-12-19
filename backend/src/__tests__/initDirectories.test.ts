@@ -107,4 +107,20 @@ describe('initDirectories', () => {
       error
     );
   });
+
+  it('logs the error object when a directory cannot be created', async () => {
+    const error = new Error('permission denied');
+    const failingDir = path.join(process.cwd(), 'uploads', 'tts');
+
+    mkdirMock.mockImplementation((dir: string) =>
+      dir === failingDir ? Promise.reject(error) : Promise.resolve(undefined)
+    );
+
+    await initDirectories();
+
+    expect(loggerErrorMock).toHaveBeenCalledWith(
+      expect.stringContaining(failingDir),
+      { error }
+    );
+  });
 });
