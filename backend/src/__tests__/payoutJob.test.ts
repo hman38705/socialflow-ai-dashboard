@@ -20,7 +20,7 @@ jest.mock('../lib/prisma', () => ({
 
 import { Job } from 'bullmq';
 import { queueManager } from '../queues/queueManager';
-import { processBatchPayoutJob } from '../jobs/payoutJob';
+import { processBatchPayoutJob, deriveTransactionHash } from '../jobs/payoutJob';
 import { PayoutJobData } from '../queues/payoutQueue';
 
 const addBulkJobs = queueManager.addBulkJobs as jest.Mock;
@@ -85,6 +85,42 @@ describe('processBatchPayoutJob – partial failure', () => {
   });
 });
 
+// ── deriveTransactionHash tests (issue #2159) ─────────────────────────────
+
+describe('deriveTransactionHash', () => {
+  const base = {
+    groupId: 'group-1',
+    amount: 100,
+    recipient: 'alice@example.com',
+    currency: 'USD',
+    jobId: 'job-1',
+  };
+
+  it('produces an identical hash for identical inputs', () => {
+    expect(deriveTransactionHash({ ...base })).toBe(deriveTransactionHash({ ...base }));
+  });
+
+  it('produces a different hash when any single field changes', () => {
+    const original = deriveTransactionHash({ ...base });
+    const variants = [
+      { ...base, groupId: 'group-2' },
+      { ...base, amount: 101 },
+      { ...base, recipient: 'bob@example.com' },
+      { ...base, currency: 'EUR' },
+      { ...base, jobId: 'job-2' },
+    ];
+    for (const variant of variants) {
+      expect(deriveTransactionHash(variant)).not.toBe(original);
+    }
+  });
+
+  it('is prefixed with stellar-tx- and is a 64-character hex digest', () => {
+    const hash = deriveTransactionHash({ ...base });
+    expect(hash.startsWith('stellar-tx-')).toBe(true);
+    expect(hash.slice('stellar-tx-'.length)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
 // ── Lock acquisition tests (issue #1127) ──────────────────────────────────
 
 jest.mock('../utils/LockService', () => ({
@@ -95,7 +131,12 @@ jest.mock('../utils/LockService', () => ({
 
 import { LockService } from '../utils/LockService';
 import { processPayoutJob } from '../jobs/payoutJob';
-import { payoutJobFailedTotal } from '../lib/metrics';
+import {
+  payoutJobAttemptedTotal,
+  payoutJobSucceededTotal,
+  payoutJobFailedTotal,
+  payoutJobDurationSeconds,
+} from '../lib/metrics';
 
 const withLock = LockService.withLock as jest.Mock;
 
@@ -190,5 +231,71 @@ describe('processPayoutJob – missing currency validation (issue #2230)', () =>
     expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
     expect(prisma.payoutTransaction.update).not.toHaveBeenCalled();
     expect(withLock).not.toHaveBeenCalled();
+  });
+});
+
+// ── Metrics increments (issue #2206) ──────────────────────────────────────
+
+describe('processPayoutJob – metrics increments (issue #2206)', () => {
+  beforeEach(() => {
+    withLock.mockClear();
+    jest.spyOn(payoutJobAttemptedTotal, 'inc').mockImplementation(() => undefined as any);
+    jest.spyOn(payoutJobSucceededTotal, 'inc').mockImplementation(() => undefined as any);
+    jest.spyOn(payoutJobFailedTotal, 'inc').mockImplementation(() => undefined as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('increments attempted and succeeded counters once on success', async () => {
+    await processPayoutJob(makePayoutJob());
+
+    expect(payoutJobAttemptedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobSucceededTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobFailedTotal.inc).not.toHaveBeenCalled();
+  });
+
+  it('increments attempted and failed counters once on failure', async () => {
+    await expect(processPayoutJob(makePayoutJob({ groupId: '' }))).rejects.toThrow(
+      /Missing required payout fields/,
+    );
+
+    expect(payoutJobAttemptedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobFailedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobSucceededTotal.inc).not.toHaveBeenCalled();
+  });
+});
+
+// ── Duration timer tests (issue #2214) ────────────────────────────────────
+
+describe('processPayoutJob – duration timer (issue #2214)', () => {
+  const endTimer = jest.fn();
+
+  beforeEach(() => {
+    endTimer.mockClear();
+    jest
+      .spyOn(payoutJobDurationSeconds, 'startTimer')
+      .mockReturnValue(endTimer as unknown as () => number);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('starts the timer once per payout attempt and ends it on success', async () => {
+    await processPayoutJob(makePayoutJob());
+
+    expect(payoutJobDurationSeconds.startTimer).toHaveBeenCalledTimes(1);
+    expect(endTimer).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the timer when validation throws', async () => {
+    await expect(processPayoutJob(makePayoutJob({ groupId: '' }))).rejects.toThrow(
+      /Missing required payout fields/,
+    );
+
+    expect(payoutJobDurationSeconds.startTimer).toHaveBeenCalledTimes(1);
+    expect(endTimer).toHaveBeenCalledTimes(1);
   });
 });

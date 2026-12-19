@@ -1,20 +1,19 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import path from 'path';
 
-const mkdirMock = vi.fn();
-const loggerErrorMock = vi.fn();
-const loggerInfoMock = vi.fn();
-const loggerWarnMock = vi.fn();
-const loggerDebugMock = vi.fn();
-const createLoggerMock = vi.fn();
+const mkdirMock = jest.fn();
+const loggerErrorMock = jest.fn();
+const loggerInfoMock = jest.fn();
+const loggerWarnMock = jest.fn();
+const loggerDebugMock = jest.fn();
+const createLoggerMock = jest.fn();
 
-vi.mock('fs/promises', () => ({
+jest.mock('fs/promises', () => ({
   __esModule: true,
   default: { mkdir: (...args: unknown[]) => mkdirMock(...args) },
   mkdir: (...args: unknown[]) => mkdirMock(...args),
 }));
 
-vi.mock('../shared/lib/logger', () => ({
+jest.mock('../shared/lib/logger', () => ({
   createLogger: (...args: unknown[]) => {
     createLoggerMock(...args);
     return {
@@ -104,7 +103,23 @@ describe('initDirectories', () => {
     await expect(initDirectories()).resolves.toBeUndefined();
     expect(loggerErrorMock).toHaveBeenCalledWith(
       expect.stringContaining(error.message),
-      error
+      { error }
+    );
+  });
+
+  it('logs the error object when a directory cannot be created', async () => {
+    const error = new Error('permission denied');
+    const failingDir = path.join(process.cwd(), 'uploads', 'tts');
+
+    mkdirMock.mockImplementation((dir: string) =>
+      dir === failingDir ? Promise.reject(error) : Promise.resolve(undefined)
+    );
+
+    await initDirectories();
+
+    expect(loggerErrorMock).toHaveBeenCalledWith(
+      expect.stringContaining(failingDir),
+      { error }
     );
   });
 });

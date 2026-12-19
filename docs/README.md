@@ -15,6 +15,7 @@ Operational and architectural documentation for **SocialFlow AI Dashboard**.
 - [Accessibility audit & token contrast](accessibility.md) (FE-122)
 - [Performance budget](performance-budget.md) (FE-123)
 - [Analytics data sources](analytics-data-sources.md)
+- [Search client response shape](search-client.md) — `SearchResponse`, `SearchResultItem`, `SearchEntityType`
 
 ## Operations
 
