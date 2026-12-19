@@ -1,3 +1,4 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import path from 'path';
 
 const mkdirMock = jest.fn();
@@ -38,6 +39,10 @@ describe('initDirectories', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mkdirMock.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('creates a logger with the initDirectories context', async () => {

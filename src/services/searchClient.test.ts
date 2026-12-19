@@ -115,6 +115,31 @@ describe('searchClient', () => {
     );
   });
 
+  it('resolves to the mocked SearchResponse with valid entity types', async () => {
+    const response: SearchResponse = {
+      query: 'hello',
+      results: [
+        { id: 'post-1', type: 'post', title: 'A post' },
+        { id: 'media-1', type: 'media', title: 'A media item' },
+        { id: 'webhook-1', type: 'webhook', title: 'A webhook' },
+      ],
+    } as unknown as SearchResponse;
+
+    mockedGetSearch.mockResolvedValue(response);
+
+    const result = await search('hello', 10);
+
+    expect(result).toEqual(response);
+    expect(result.results).toHaveLength(3);
+
+    const validTypes = ['post', 'media', 'webhook'];
+    for (const item of result.results) {
+      expect(validTypes).toContain(item.type);
+    }
+
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'hello', limit: 10 });
+  });
+
   it('propagates the rejected error by identity', async () => {
     const error = new Error('search failed');
     mockedGetSearch.mockRejectedValue(error);

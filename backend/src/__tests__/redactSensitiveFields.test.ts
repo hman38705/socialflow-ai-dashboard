@@ -195,6 +195,53 @@ describe('redactSensitiveFields', () => {
       expect(items[1].password).toBe('[REDACTED]');
       expect(items[2]).toBe('str');
     });
+
+    it('redacts sensitive keys inside an array of objects', () => {
+      const input = {
+        accounts: [
+          { id: 1, apiKey: 'key-1', profile: { name: 'Alice' } },
+          { id: 2, apiKey: 'key-2', profile: { name: 'Bob' } },
+        ],
+      };
+      const output = redactSensitiveFields(input);
+      const accounts = output.accounts as any[];
+      expect(accounts[0].apiKey).toBe('[REDACTED]');
+      expect(accounts[1].apiKey).toBe('[REDACTED]');
+      expect(accounts[0].id).toBe(1);
+      expect(accounts[1].profile.name).toBe('Bob');
+    });
+
+    it('redacts nested arrays and objects recursively', () => {
+      const input = {
+        groups: [
+          {
+            name: 'g1',
+            members: [
+              { name: 'Alice', token: 'tok-1' },
+              [{ name: 'Bob', secret: 'shh' }],
+            ],
+          },
+        ],
+      };
+      const output = redactSensitiveFields(input);
+      const groups = output.groups as any[];
+      expect(groups[0].members[0].token).toBe('[REDACTED]');
+      expect(groups[0].members[0].name).toBe('Alice');
+      expect(groups[0].members[1][0].secret).toBe('[REDACTED]');
+      expect(groups[0].members[1][0].name).toBe('Bob');
+    });
+
+    it('does not mutate the input object when redacting arrays', () => {
+      const input = {
+        users: [{ name: 'Alice', password: 'pw1' }],
+        nested: [[{ token: 'tok' }]],
+      };
+      const snapshot = JSON.parse(JSON.stringify(input));
+      const output = redactSensitiveFields(input);
+      expect(input).toEqual(snapshot);
+      expect((output.users as any[])[0].password).toBe('[REDACTED]');
+      expect((output.nested as any[])[0][0].token).toBe('[REDACTED]');
+    });
   });
 
   // ── Allowlist passthrough ─────────────────────────────────────────────────
