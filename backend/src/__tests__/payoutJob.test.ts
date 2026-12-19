@@ -95,7 +95,11 @@ jest.mock('../utils/LockService', () => ({
 
 import { LockService } from '../utils/LockService';
 import { processPayoutJob } from '../jobs/payoutJob';
-import { payoutJobFailedTotal } from '../lib/metrics';
+import {
+  payoutJobAttemptedTotal,
+  payoutJobSucceededTotal,
+  payoutJobFailedTotal,
+} from '../lib/metrics';
 
 const withLock = LockService.withLock as jest.Mock;
 
@@ -190,5 +194,38 @@ describe('processPayoutJob – missing currency validation (issue #2230)', () =>
     expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
     expect(prisma.payoutTransaction.update).not.toHaveBeenCalled();
     expect(withLock).not.toHaveBeenCalled();
+  });
+});
+
+// ── Metrics increments (issue #2206) ──────────────────────────────────────
+
+describe('processPayoutJob – metrics increments (issue #2206)', () => {
+  beforeEach(() => {
+    withLock.mockClear();
+    jest.spyOn(payoutJobAttemptedTotal, 'inc').mockImplementation(() => undefined as any);
+    jest.spyOn(payoutJobSucceededTotal, 'inc').mockImplementation(() => undefined as any);
+    jest.spyOn(payoutJobFailedTotal, 'inc').mockImplementation(() => undefined as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('increments attempted and succeeded counters once on success', async () => {
+    await processPayoutJob(makePayoutJob());
+
+    expect(payoutJobAttemptedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobSucceededTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobFailedTotal.inc).not.toHaveBeenCalled();
+  });
+
+  it('increments attempted and failed counters once on failure', async () => {
+    await expect(processPayoutJob(makePayoutJob({ groupId: '' }))).rejects.toThrow(
+      /Missing required payout fields/,
+    );
+
+    expect(payoutJobAttemptedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobFailedTotal.inc).toHaveBeenCalledTimes(1);
+    expect(payoutJobSucceededTotal.inc).not.toHaveBeenCalled();
   });
 });
