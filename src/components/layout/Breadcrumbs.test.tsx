@@ -18,11 +18,9 @@ describe('Breadcrumbs', () => {
   });
 
   it('renders nothing when the route has no breadcrumb chain', () => {
-    const { container } = render(
-      <MemoryRouter initialEntries={['/unknown-route-xyz']}>
-        <Breadcrumbs />
-      </MemoryRouter>,
-    );
+    const { container } = renderWithProviders(<Breadcrumbs />, {
+      route: '/unknown-route-xyz',
+    });
 
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(container.firstChild).toBeNull();
@@ -32,7 +30,7 @@ describe('Breadcrumbs', () => {
     const path = '/settings/profile';
     const expectedChain = crumbChain(path);
 
-    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+    renderWithProviders(<Breadcrumbs />, { route: path });
 
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const items = screen.getAllByRole('listitem');
