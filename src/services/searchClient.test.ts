@@ -115,6 +115,13 @@ describe('searchClient', () => {
     );
   });
 
+  it('propagates a rejected promise from SearchService unchanged', async () => {
+    const error = new Error('search failed');
+    mockedGetSearch.mockRejectedValue(error);
+
+    await expect(search('term', 10)).rejects.toBe(error);
+  });
+
   it('passes undefined limit when called without a limit', async () => {
     mockedGetSearch.mockResolvedValue({ query: 'hello', results: [] } as never);
 
