@@ -1,4 +1,5 @@
 # Backend Documentation
 
+- [Docker guide](docker-guide.md) — image build/run, and the [upload directory bootstrap](docker-guide.md#upload-directory-bootstrap) covering `uploads/videos`, `uploads/transcoded` and `uploads/tts` created by `initDirectories()` at startup plus the required writable uploads volume mount for Docker and Kubernetes.
 - [Module architecture](module-architecture.md) — module layout and responsibilities, including the [admin audit-log fields](module-architecture.md#admin-audit-log-fields) contract that lists which admin mutations must write an audit entry and the required entry fields.
 - [Circuit breaker contract](circuit-breaker-contract.md) — the circuit-breaker contract contributors must follow.
