@@ -288,3 +288,28 @@ describe('healthMonitoringJob — alert threshold evaluation', () => {
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(5);
   });
 });
+
+// ── log levels ────────────────────────────────────────────────────────────────
+
+describe('healthMonitoringJob — log levels', () => {
+  it('logs at debug level on a successful interval tick', async () => {
+    await startHealthMonitoringJob();
+
+    await jest.runOnlyPendingTimersAsync();
+
+    expect(mockLoggerDebug).toHaveBeenCalledWith('Running health check...');
+    expect(mockLoggerError).not.toHaveBeenCalled();
+  });
+
+  it('logs at error level when getSystemStatus rejects', async () => {
+    mockGetSystemStatus.mockRejectedValue(new Error('Health check failed unexpectedly'));
+
+    await startHealthMonitoringJob();
+
+    await jest.runOnlyPendingTimersAsync();
+
+    expect(mockLoggerError).toHaveBeenCalledWith('Health monitoring job failed', {
+      error: 'Health check failed unexpectedly',
+    });
+  });
+});
