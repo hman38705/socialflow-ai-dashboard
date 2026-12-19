@@ -260,6 +260,13 @@ export const payoutJobDuration = new Histogram({
   registers: [register],
 });
 
+export const payoutJobDurationSeconds = new Histogram({
+  name: 'payout_job_duration_seconds',
+  help: 'Payout job duration in seconds',
+  buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
+  registers: [register],
+});
+
 /**
  * Blockchain-sync job counters/histogram — incremented/observed by the
  * blockchain-sync (sync-queue) job processor on each attempt, success, and
