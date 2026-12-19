@@ -114,4 +114,26 @@ describe('searchClient', () => {
       expect.objectContaining({ q: 'hello', limit: 10 }),
     );
   });
+
+  it('passes undefined limit when called without a limit', async () => {
+    mockedGetSearch.mockResolvedValue({ query: 'hello', results: [] } as never);
+
+    await search('hello');
+
+    expect(mockedGetSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'hello', limit: undefined });
+  });
+
+  it('returns the resolved response unchanged', async () => {
+    const response: SearchResponse = {
+      query: 'hello',
+      results: [{ id: 'post-1', type: 'post', title: 'A post' }],
+    };
+
+    mockedGetSearch.mockResolvedValue(response);
+
+    const result = await search('hello', 5);
+
+    expect(result).toBe(response);
+  });
 });
