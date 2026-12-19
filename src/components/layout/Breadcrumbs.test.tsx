@@ -56,4 +56,27 @@ describe('Breadcrumbs', () => {
 
     expect(nav).toBeInTheDocument();
   });
+
+  it('exposes the breadcrumb accessibility attributes for a multi-level route', () => {
+    renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
+
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav).toHaveAttribute('aria-label', 'Breadcrumb');
+
+    const items = screen.getAllByRole('listitem');
+    expect(items.length).toBeGreaterThan(1);
+
+    // Every separator chevron is decorative and hidden from assistive tech
+    const separators = nav.querySelectorAll('svg');
+    expect(separators.length).toBe(items.length - 1);
+    separators.forEach((separator) => {
+      expect(separator).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    // Only the final crumb is marked as the current page
+    const current = nav.querySelectorAll('[aria-current]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAttribute('aria-current', 'page');
+    expect(current[0].textContent?.trim()).toBe('Profile');
+  });
 });
