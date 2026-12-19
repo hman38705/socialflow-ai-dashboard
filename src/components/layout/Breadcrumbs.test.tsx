@@ -18,11 +18,9 @@ describe('Breadcrumbs', () => {
   });
 
   it('renders nothing when the route has no breadcrumb chain', () => {
-    const { container } = render(
-      <MemoryRouter initialEntries={['/unknown-route-xyz']}>
-        <Breadcrumbs />
-      </MemoryRouter>,
-    );
+    const { container } = renderWithProviders(<Breadcrumbs />, {
+      route: '/unknown-route-xyz',
+    });
 
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(container.firstChild).toBeNull();
@@ -32,7 +30,7 @@ describe('Breadcrumbs', () => {
     const path = '/settings/profile';
     const expectedChain = crumbChain(path);
 
-    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+    renderWithProviders(<Breadcrumbs />, { route: path });
 
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const items = screen.getAllByRole('listitem');
@@ -71,6 +69,20 @@ describe('Breadcrumbs', () => {
     });
   });
 
+  it('renders the full crumb chain with link targets for a nested route', () => {
+    const path = '/settings/profile';
+
+    renderWithProviders(<Breadcrumbs />, { initialEntries: [path] });
+
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Settings', 'Profile']);
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('Settings');
+    expect(links[0]).toHaveAttribute('href', '/settings');
+  });
+
   it('renders the final crumb as a non-link span with aria-current="page"', () => {
     renderWithProviders(<Breadcrumbs />, { initialEntries: ['/settings/profile'] });
 
@@ -80,6 +92,16 @@ describe('Breadcrumbs', () => {
 
     expect(current).not.toBeNull();
     expect(current?.tagName).toBe('SPAN');
+    expect(current).toHaveTextContent('Profile');
     expect(lastItem.querySelector('a')).toBeNull();
+  });
+
+  it('renders null for an unmatched pathname', () => {
+    const { container } = renderWithProviders(<Breadcrumbs />, {
+      initialEntries: ['/not-a-registered-route'],
+    });
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(container.firstChild).toBeNull();
   });
 });

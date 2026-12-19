@@ -25,6 +25,7 @@ jest.mock('../services/VideoQueue', () => ({
 jest.mock('../services/VideoHealthService', () => ({
   videoHealthService: {
     checkHealth: jest.fn(),
+    getHealthStatus: jest.fn(),
   },
 }));
 
@@ -126,15 +127,40 @@ describe('content/routes.video', () => {
   });
 
   describe('GET /video/health', () => {
-    it('returns the video health status', async () => {
-      mockedVideoHealthService.checkHealth.mockResolvedValue({
-        status: 'ok',
+    it('returns 200 when the video service is healthy', async () => {
+      mockedVideoHealthService.getHealthStatus.mockResolvedValue({
+        status: 'healthy',
       } as never);
 
       const res = await request(buildApp()).get('/video/health');
 
       expect(res.status).toBe(200);
-      expect(mockedVideoHealthService.checkHealth).toHaveBeenCalledTimes(1);
+      expect(res.body).toEqual({ status: 'healthy' });
+      expect(mockedVideoHealthService.getHealthStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 503 when the video service is unhealthy', async () => {
+      mockedVideoHealthService.getHealthStatus.mockResolvedValue({
+        status: 'unhealthy',
+      } as never);
+
+      const res = await request(buildApp()).get('/video/health');
+
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ status: 'unhealthy' });
+      expect(mockedVideoHealthService.getHealthStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 500 with an error message when getHealthStatus throws', async () => {
+      mockedVideoHealthService.getHealthStatus.mockRejectedValue(new Error('ffmpeg missing'));
+
+      const res = await request(buildApp()).get('/video/health');
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({
+        status: 'unhealthy',
+        error: 'Failed to check health status',
+      });
     });
   });
 });

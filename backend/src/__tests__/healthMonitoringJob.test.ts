@@ -116,6 +116,28 @@ describe('startHealthMonitoringJob — lifecycle', () => {
       delete process.env.HEALTH_CHECK_INTERVAL_MS;
     }
   });
+
+  it('logs the parsed HEALTH_CHECK_INTERVAL_MS value in the start log', async () => {
+    process.env.HEALTH_CHECK_INTERVAL_MS = '60000';
+    try {
+      await startHealthMonitoringJob();
+
+      expect(mockLoggerInfo).toHaveBeenCalledWith('Health monitoring job started', {
+        intervalMs: 60000,
+      });
+    } finally {
+      delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    }
+  });
+
+  it('logs the 300000 default intervalMs in the start log when the env var is unset', async () => {
+    delete process.env.HEALTH_CHECK_INTERVAL_MS;
+    await startHealthMonitoringJob();
+
+    expect(mockLoggerInfo).toHaveBeenCalledWith('Health monitoring job started', {
+      intervalMs: 300000,
+    });
+  });
 });
 
 describe('stopHealthMonitoringJob', () => {
