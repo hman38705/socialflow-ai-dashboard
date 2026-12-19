@@ -157,6 +157,42 @@ describe('stopHealthMonitoringJob', () => {
     );
     expect(stopLogCalls).toHaveLength(1);
   });
+
+  it('invokes clearInterval only once when stop is called twice after start', async () => {
+    const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
+    try {
+      await startHealthMonitoringJob();
+      await stopHealthMonitoringJob();
+      await stopHealthMonitoringJob();
+
+      expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      clearIntervalSpy.mockRestore();
+    }
+  });
+
+  it('resolves without error when stop is called before start', async () => {
+    const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
+    try {
+      await expect(stopHealthMonitoringJob()).resolves.toBeUndefined();
+      expect(clearIntervalSpy).not.toHaveBeenCalled();
+    } finally {
+      clearIntervalSpy.mockRestore();
+    }
+  });
+
+  it('clears the interval handle so a subsequent start creates a fresh interval', async () => {
+    await startHealthMonitoringJob();
+    const firstHandle = setIntervalSpy.mock.results[0]?.value;
+
+    await stopHealthMonitoringJob();
+    await startHealthMonitoringJob();
+
+    expect(setIntervalSpy).toHaveBeenCalledTimes(2);
+    const secondHandle = setIntervalSpy.mock.results[1]?.value;
+    expect(secondHandle).toBeDefined();
+    expect(secondHandle).not.toBe(firstHandle);
+  });
 });
 
 // ── health check aggregation ──────────────────────────────────────────────────
