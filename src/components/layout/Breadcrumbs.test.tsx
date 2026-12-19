@@ -38,7 +38,7 @@ describe('Breadcrumbs', () => {
     // Assert the crumb sequence matches the expected chain (Settings then Profile)
     expect(items).toHaveLength(expectedChain.length);
     expect(items.map((item) => item.textContent?.trim())).toEqual(
-      expectedChain.map((crumb) => crumb.label),
+      expectedChain.map((crumb) => crumb.meta.breadcrumb),
     );
 
     // Assert every rendered crumb has a distinct path so keys are unique
@@ -51,6 +51,13 @@ describe('Breadcrumbs', () => {
     expect(current).not.toBeNull();
     expect(current?.tagName).not.toBe('A');
     expect(lastItem.querySelector('a')).toBeNull();
+
+    // Assert earlier crumbs are rendered as links to their own paths
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(expectedChain.length - 1);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      expectedChain.slice(0, -1).map((crumb) => crumb.path),
+    );
 
     expect(nav).toBeInTheDocument();
   });
@@ -67,6 +74,20 @@ describe('Breadcrumbs', () => {
     chevrons.forEach((chevron) => {
       expect(chevron).toHaveAttribute('aria-hidden', 'true');
     });
+  });
+
+  it('renders a single non-link crumb with no separator for a top-level route', () => {
+    const { container } = renderWithProviders(<Breadcrumbs />, { initialEntries: ['/analytics'] });
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+
+    const crumb = items[0].querySelector('[aria-current="page"]');
+    expect(crumb).not.toBeNull();
+    expect(crumb?.tagName).toBe('SPAN');
+    expect(crumb?.textContent?.trim()).toBe('Analytics');
+    expect(items[0].querySelector('a')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('renders the full crumb chain with link targets for a nested route', () => {
