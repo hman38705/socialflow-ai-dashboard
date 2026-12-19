@@ -234,6 +234,65 @@ describe('processPayoutJob – missing currency validation (issue #2230)', () =>
   });
 });
 
+// ── Validation rejections (issue #2174) ───────────────────────────────────
+
+describe('processPayoutJob – validation rejections (issue #2174)', () => {
+  let incSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    withLock.mockClear();
+    incSpy = jest
+      .spyOn(payoutJobFailedTotal, 'inc')
+      .mockImplementation(() => undefined as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const missingFieldCases: Array<[string, Partial<PayoutJobData>]> = [
+    ['groupId', { groupId: '' }],
+    ['recipient', { recipient: '' }],
+    ['recipientType', { recipientType: '' }],
+    ['currency', { currency: '' }],
+  ];
+
+  it.each(missingFieldCases)(
+    'rejects with "Missing required payout fields" when %s is missing',
+    async (_field, override) => {
+      const { prisma } = require('../lib/prisma');
+      prisma.payoutTransaction.create.mockClear();
+
+      await expect(processPayoutJob(makePayoutJob(override))).rejects.toThrow(
+        'Failed to process payout: Missing required payout fields',
+      );
+
+      expect(incSpy).toHaveBeenCalledTimes(1);
+      expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+      expect(withLock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['zero', 0],
+    ['negative', -25],
+  ])(
+    'rejects with "Payout amount must be greater than 0" for %s amounts',
+    async (_label, amount) => {
+      const { prisma } = require('../lib/prisma');
+      prisma.payoutTransaction.create.mockClear();
+
+      await expect(processPayoutJob(makePayoutJob({ amount }))).rejects.toThrow(
+        'Failed to process payout: Payout amount must be greater than 0',
+      );
+
+      expect(incSpy).toHaveBeenCalledTimes(1);
+      expect(prisma.payoutTransaction.create).not.toHaveBeenCalled();
+      expect(withLock).not.toHaveBeenCalled();
+    },
+  );
+});
+
 // ── Metrics increments (issue #2206) ──────────────────────────────────────
 
 describe('processPayoutJob – metrics increments (issue #2206)', () => {

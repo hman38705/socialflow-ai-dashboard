@@ -215,9 +215,44 @@ describe('TwoFactorSetup verifySetupCode error handling', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+});
+
+describe('TwoFactorSetup recovery codes step', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   async function renderAtVerifyStep(verifyResponses: Response[]) {
     let verifyCall = 0;
+  }
+
+  // ... existing recovery codes tests ...
+
+});
+
+describe('TwoFactorSetup cancel callback', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function reachRecoveryStep(onComplete: () => void) {
+    mockSetupAndVerify(() => Promise.resolve(jsonResponse(verifyResponse)));
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/api/auth/2fa/setup')) {
@@ -231,15 +266,125 @@ describe('TwoFactorSetup verifySetupCode error handling', () => {
       return Promise.reject(new Error(`Unexpected fetch call: ${url}`));
     });
 
-    renderWithProviders(<TwoFactorSetup onComplete={vi.fn()} onCancel={vi.fn()} />);
+    const user = userEvent.setup();
 
-    const nextButton = await screen.findByTestId('btn-next-to-verify');
-    fireEvent.click(nextButton);
+    renderWithProviders(
+      <TwoFactorSetup onComplete={onComplete} onCancel={vi.fn()} />,
+    );
+
+    const nextButton = await screen.findByRole('button', { name: /next/i });
+    await user.click(nextButton);
 
     const codeInput = await screen.findByTestId('verify-code-input');
-    fireEvent.change(codeInput, { target: { value: '123456' } });
-    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+    await user.type(codeInput, '123456');
+    await user.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+
+    return user;
   }
+
+  it('shows the returned recovery codes on the recovery step', async () => {
+    await reachRecoveryStep(vi.fn());
+
+    const list = screen.getByTestId('recovery-codes-list');
+    for (const code of setupResponse.recoveryCodes) {
+      expect(list.textContent).toContain(code);
+    }
+  });
+
+  it('does not invoke onComplete while the saved checkbox is unchecked', async () => {
+    const onComplete = vi.fn();
+    const user = await reachRecoveryStep(onComplete);
+
+    const finishButton = screen.getByTestId('btn-finish') as HTMLButtonElement;
+    expect(finishButton).toBeDisabled();
+
+    await user.click(finishButton);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('invokes onComplete after checking the saved box and confirming', async () => {
+    const onComplete = vi.fn();
+    const user = await reachRecoveryStep(onComplete);
+
+    await user.click(screen.getByTestId('confirm-saved-checkbox'));
+
+    const finishButton = screen.getByTestId('btn-finish') as HTMLButtonElement;
+    await waitFor(() => {
+      expect(finishButton).not.toBeDisabled();
+    });
+
+    await user.click(finishButton);
+
+    await waitFor(() => {
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the qr step', async () => {
+    mockSetupAndVerify(() => Promise.resolve(jsonResponse({ recoveryCodes: [] })));
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the verify step after a failed code submission', async () => {
+    mockSetupAndVerify(() =>
+      Promise.resolve(jsonResponse({ message: 'Invalid code' }, false, 400)),
+    );
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('verify-error');
+
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the recovery step', async () => {
+    mockSetupAndVerify(() =>
+      Promise.resolve(jsonResponse({ recoveryCodes: setupResponse.recoveryCodes })),
+    );
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
 
   it('displays the server message when verification fails', async () => {
     await renderAtVerifyStep([

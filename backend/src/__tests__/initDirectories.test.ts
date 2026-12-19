@@ -1,3 +1,4 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import path from 'path';
 
 const mkdirMock = jest.fn();
@@ -27,15 +28,21 @@ jest.mock('../shared/lib/logger', () => ({
 
 import { initDirectories } from '../shared/utils/initDirectories';
 
+const loggerMock = {
+  info: loggerInfoMock,
+  warn: loggerWarnMock,
+  error: loggerErrorMock,
+  debug: loggerDebugMock,
+};
+
 describe('initDirectories', () => {
   beforeEach(() => {
-    mkdirMock.mockReset();
-    loggerErrorMock.mockReset();
-    loggerInfoMock.mockReset();
-    loggerWarnMock.mockReset();
-    loggerDebugMock.mockReset();
-    createLoggerMock.mockReset();
+    jest.clearAllMocks();
     mkdirMock.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('creates a logger with the initDirectories context', async () => {
@@ -78,8 +85,8 @@ describe('initDirectories', () => {
 
     await expect(initDirectories()).resolves.toBeUndefined();
 
-    expect(loggerErrorMock).toHaveBeenCalled();
-    const errorCall = loggerErrorMock.mock.calls.find((args) =>
+    expect(loggerMock.error).toHaveBeenCalled();
+    const errorCall = (loggerMock.error as jest.Mock).mock.calls.find((args) =>
       args.some((arg) => typeof arg === 'string' && arg.includes(failingDir))
     );
     expect(errorCall).toBeDefined();
@@ -114,7 +121,7 @@ describe('initDirectories', () => {
     mkdirMock.mockRejectedValue(error);
 
     await expect(initDirectories()).resolves.toBeUndefined();
-    expect(loggerErrorMock).toHaveBeenCalledWith(
+    expect(loggerMock.error).toHaveBeenCalledWith(
       expect.stringContaining(error.message),
       { error }
     );

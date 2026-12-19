@@ -140,6 +140,59 @@ describe('searchClient', () => {
     expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'term', limit: 42 });
   });
 
+  it('resolves to the mocked SearchResponse with valid entity types', async () => {
+    const response: SearchResponse = {
+      query: 'hello',
+      results: [
+        { id: 'post-1', type: 'post', title: 'A post' },
+        { id: 'media-1', type: 'media', title: 'A media item' },
+        { id: 'webhook-1', type: 'webhook', title: 'A webhook' },
+      ],
+    } as unknown as SearchResponse;
+
+    mockedGetSearch.mockResolvedValue(response);
+
+    const result = await search('hello', 10);
+
+    expect(result).toEqual(response);
+    expect(result.results).toHaveLength(3);
+
+    const validTypes = ['post', 'media', 'webhook'];
+    for (const item of result.results) {
+      expect(validTypes).toContain(item.type);
+    }
+
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'hello', limit: 10 });
+  });
+
+  it('propagates the rejected error by identity', async () => {
+    const error = new Error('search failed');
+    mockedGetSearch.mockRejectedValue(error);
+
+    await expect(search('hello', 10)).rejects.toBe(error);
+  });
+
+  it('passes q and limit through to getSearch', async () => {
+    mockedGetSearch.mockResolvedValue({ query: 'hello', results: [] } as never);
+
+    await search('hello', 42);
+
+    expect(mockedGetSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetSearch).toHaveBeenCalledWith({ q: 'hello', limit: 42 });
+  });
+
+  it('returns a successful response unchanged', async () => {
+    const response = {
+      query: 'hello',
+      results: [{ id: 'post-1', type: 'post', title: 'A post' }],
+    } as unknown as SearchResponse;
+    mockedGetSearch.mockResolvedValue(response as never);
+
+    const result = await search('hello', 10);
+
+    expect(result).toBe(response);
+  });
+
   it('propagates a rejected promise from SearchService unchanged', async () => {
     const error = new Error('search failed');
     mockedGetSearch.mockRejectedValue(error);
