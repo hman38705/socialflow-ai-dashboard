@@ -216,7 +216,25 @@ describe('TwoFactorSetup recovery codes step', () => {
     vi.restoreAllMocks();
   });
 
+  // ... existing recovery codes tests ...
+
+});
+
+describe('TwoFactorSetup cancel callback', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   async function reachRecoveryStep(onComplete: () => void) {
+    mockSetupAndVerify(() => Promise.resolve(jsonResponse(verifyResponse)));
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/api/auth/2fa/setup')) {
@@ -284,6 +302,70 @@ describe('TwoFactorSetup recovery codes step', () => {
     await waitFor(() => {
       expect(onComplete).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the qr step', async () => {
+    mockSetupAndVerify(() => Promise.resolve(jsonResponse({ recoveryCodes: [] })));
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the verify step after a failed code submission', async () => {
+    mockSetupAndVerify(() =>
+      Promise.resolve(jsonResponse({ message: 'Invalid code' }, false, 400)),
+    );
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('verify-error');
+
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel and not onComplete when cancelling from the recovery step', async () => {
+    mockSetupAndVerify(() =>
+      Promise.resolve(jsonResponse({ recoveryCodes: setupResponse.recoveryCodes })),
+    );
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+
+    renderWithProviders(<TwoFactorSetup onComplete={onComplete} onCancel={onCancel} />);
+
+    await screen.findByTestId('step-qr');
+    fireEvent.click(screen.getByTestId('btn-next-to-verify'));
+
+    fireEvent.change(screen.getByTestId('verify-code-input'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByTestId('btn-verify-submit'));
+
+    await screen.findByTestId('step-recovery');
+
+    fireEvent.click(screen.getByTestId('btn-cancel-setup'));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
   });
 });
 

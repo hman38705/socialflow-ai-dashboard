@@ -302,6 +302,48 @@ describe('redactSensitiveFields', () => {
       redactSensitiveFields(input);
       expect(item.password).toBe('pw');
     });
+
+    it('leaves the input deeply equal to its pre-call snapshot', () => {
+      const input = {
+        password: 'top-secret',
+        user: { name: 'Alice', credentials: { token: 'tok', apiKey: 'key' } },
+        users: [
+          { name: 'Bob', password: 'pw1', nested: { secret: 's1' } },
+          { name: 'Carol', password: 'pw2' },
+        ],
+        tags: ['a', 'b'],
+      };
+      const snapshot = JSON.parse(JSON.stringify(input));
+
+      redactSensitiveFields(input);
+
+      expect(input).toEqual(snapshot);
+    });
+
+    it('returns a new object reference rather than the input', () => {
+      const input = { password: 'secret', name: 'Alice' };
+      const output = redactSensitiveFields(input);
+
+      expect(output).not.toBe(input);
+      expect(output).toEqual({ password: '[REDACTED]', name: 'Alice' });
+    });
+
+    it('returns new references for nested objects and arrays of objects', () => {
+      const nested = { secret: 's', value: 1 };
+      const item = { password: 'pw', name: 'Bob' };
+      const input = { nested, list: [item] };
+
+      const output = redactSensitiveFields(input);
+
+      expect(output).not.toBe(input);
+      expect(output.nested).not.toBe(nested);
+      expect(output.list).not.toBe(input.list);
+      expect((output.list as any[])[0]).not.toBe(item);
+      expect((output.nested as any).secret).toBe('[REDACTED]');
+      expect((output.list as any[])[0].password).toBe('[REDACTED]');
+      expect(nested.secret).toBe('s');
+      expect(item.password).toBe('pw');
+    });
   });
 
   // ── Recursive redaction (nested objects + arrays) ─────────────────────────
