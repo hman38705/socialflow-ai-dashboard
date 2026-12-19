@@ -20,7 +20,7 @@ jest.mock('../lib/prisma', () => ({
 
 import { Job } from 'bullmq';
 import { queueManager } from '../queues/queueManager';
-import { processBatchPayoutJob } from '../jobs/payoutJob';
+import { processBatchPayoutJob, deriveTransactionHash } from '../jobs/payoutJob';
 import { PayoutJobData } from '../queues/payoutQueue';
 
 const addBulkJobs = queueManager.addBulkJobs as jest.Mock;
@@ -82,6 +82,42 @@ describe('processBatchPayoutJob – partial failure', () => {
 
     const [, jobs] = addBulkJobs.mock.calls[0];
     expect(jobs).toHaveLength(2);
+  });
+});
+
+// ── deriveTransactionHash tests (issue #2159) ─────────────────────────────
+
+describe('deriveTransactionHash', () => {
+  const base = {
+    groupId: 'group-1',
+    amount: 100,
+    recipient: 'alice@example.com',
+    currency: 'USD',
+    jobId: 'job-1',
+  };
+
+  it('produces an identical hash for identical inputs', () => {
+    expect(deriveTransactionHash({ ...base })).toBe(deriveTransactionHash({ ...base }));
+  });
+
+  it('produces a different hash when any single field changes', () => {
+    const original = deriveTransactionHash({ ...base });
+    const variants = [
+      { ...base, groupId: 'group-2' },
+      { ...base, amount: 101 },
+      { ...base, recipient: 'bob@example.com' },
+      { ...base, currency: 'EUR' },
+      { ...base, jobId: 'job-2' },
+    ];
+    for (const variant of variants) {
+      expect(deriveTransactionHash(variant)).not.toBe(original);
+    }
+  });
+
+  it('is prefixed with stellar-tx- and is a 64-character hex digest', () => {
+    const hash = deriveTransactionHash({ ...base });
+    expect(hash.startsWith('stellar-tx-')).toBe(true);
+    expect(hash.slice('stellar-tx-'.length)).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 
