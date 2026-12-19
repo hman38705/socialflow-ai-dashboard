@@ -288,6 +288,27 @@ describe('healthMonitoringJob — alert threshold evaluation', () => {
     expect(mockGetSystemStatus).toHaveBeenCalledTimes(2);
   });
 
+  it('logs the error, keeps the interval running, and stop clears it when getSystemStatus rejects', async () => {
+    mockGetSystemStatus.mockRejectedValue(new Error('Health check failed unexpectedly'));
+
+    await startHealthMonitoringJob();
+
+    await jest.runOnlyPendingTimersAsync(); // tick 1 — rejects
+    expect(mockLoggerError).toHaveBeenCalledWith('Health monitoring job failed', {
+      error: 'Health check failed unexpectedly',
+    });
+
+    // The interval keeps running after the failure
+    await jest.runOnlyPendingTimersAsync(); // tick 2 — rejects again
+    expect(mockGetSystemStatus).toHaveBeenCalledTimes(2);
+    expect(mockLoggerError).toHaveBeenCalledTimes(2);
+
+    // stopHealthMonitoringJob clears the interval
+    await stopHealthMonitoringJob();
+    await jest.runAllTimersAsync();
+    expect(mockGetSystemStatus).toHaveBeenCalledTimes(2);
+  });
+
   it('evaluates thresholds on every tick without accumulating errors', async () => {
     let callCount = 0;
     mockGetSystemStatus.mockImplementation(async () => {
