@@ -460,6 +460,18 @@ describe('redactSensitiveFields', () => {
       expect(output).toBe('/path?page=2&token=[REDACTED]&sort=asc#section');
     });
 
+    it('falls back to the raw key for a malformed percent-encoded key in a full URL', () => {
+      const url = 'https://example.com/api?%E0%A4%A=keep&token=abc#frag';
+      const output = redactUrlQueryParams(url);
+      expect(output).toBe('https://example.com/api?%E0%A4%A=keep&token=[REDACTED]#frag');
+    });
+
+    it('falls back to the raw key for a malformed percent-encoded key in a bare request target', () => {
+      const target = '/path?%E0%A4%A=keep&token=abc#frag';
+      const output = redactUrlQueryParams(target);
+      expect(output).toBe('/path?%E0%A4%A=keep&token=[REDACTED]#frag');
+    });
+
     it('redacts percent-encoded sensitive keys', () => {
       const url = 'https://example.com/api?%74oken=abc123&page=2#frag';
       const output = redactUrlQueryParams(url);
