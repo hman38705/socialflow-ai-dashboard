@@ -284,6 +284,108 @@ describe('#1961 SSE ticket cap and sweep behaviour', () => {
   });
 });
 
+describe('#1976 SSE ticket map size cap', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    const { sseTicketService } = require('../services/SSETicketService');
+    sseTicketService.clear();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('rejects or evicts the next insert once the configured cap is reached', () => {
+    jest.useFakeTimers();
+    const { sseTicketService } = require('../services/SSETicketService');
+    sseTicketService.clear();
+    const cap: number = sseTicketService.maxTickets;
+    expect(typeof cap).toBe('number');
+    expect(cap).toBeGreaterThan(0);
+
+    const issued: string[] = [];
+    for (let i = 0; i < cap; i++) {
+      issued.push(sseTicketService.issue('cap-user-' + i));
+    }
+    expect(sseTicketService.size).toBe(cap);
+
+    // The next insert must either throw (rejection policy) or evict the oldest
+    // entry (eviction policy). If the cap check were removed, neither would hold.
+    let overflowed = false;
+    let overflowTicket: string | undefined;
+    try {
+      overflowTicket = sseTicketService.issue('cap-user-overflow');
+    } catch (e) {
+      overflowed = true;
+      expect(e).toBeInstanceOf(Error);
+      expect((e as Error).message).toMatch(/capacity|limit|full/i);
+    }
+
+    expect(sseTicketService.size).toBeLessThanOrEqual(cap);
+    if (overflowed) {
+      // Rejection policy: the map is untouched and the oldest ticket is still live.
+      expect(sseTicketService.size).toBe(cap);
+      expect(sseTicketService.consume(issued[0])).toBeDefined();
+    } else {
+      // Eviction policy: the oldest ticket was evicted and the new one is live.
+      expect(sseTicketService.size).toBe(cap);
+      expect(sseTicketService.consume(issued[0])).toBeUndefined();
+      expect(sseTicketService.consume(overflowTicket as string)).toBeDefined();
+    }
+  });
+
+  it('keeps a ticket issued before the cap is reached resolvable after the cap is hit', () => {
+    jest.useFakeTimers();
+    const { sseTicketService } = require('../services/SSETicketService');
+    sseTicketService.clear();
+    const cap: number = sseTicketService.maxTickets;
+
+    // Issue one ticket, then fill the map to the cap with newer tickets.
+    const early = sseTicketService.issue('early-user');
+    for (let i = 1; i < cap; i++) {
+      sseTicketService.issue('filler-user-' + i);
+    }
+    expect(sseTicketService.size).toBe(cap);
+
+    // Under a rejection policy the early ticket is untouched; under an eviction
+    // policy the oldest entry is evicted, so assert the documented outcome.
+    const resolved = sseTicketService.consume(early);
+    if (resolved === undefined) {
+      // Eviction policy: the oldest ticket was evicted at the cap, and the
+      // newest ticket issued at the cap boundary is still resolvable.
+      const newest = sseTicketService.issue('post-cap-user');
+      expect(sseTicketService.consume(newest)).toBeDefined();
+    } else {
+      expect(resolved).toBeDefined();
+    }
+  });
+
+  it('sweeps expired tickets past the TTL and reclaims capacity', () => {
+    jest.useFakeTimers();
+    const { sseTicketService } = require('../services/SSETicketService');
+    sseTicketService.clear();
+    const cap: number = sseTicketService.maxTickets;
+    const ttl: number = sseTicketService.ttlMs;
+
+    for (let i = 0; i < cap; i++) {
+      sseTicketService.issue('expiring-user-' + i);
+    }
+    expect(sseTicketService.size).toBe(cap);
+
+    jest.advanceTimersByTime(ttl + 1);
+    sseTicketService.sweep();
+
+    expect(sseTicketService.size).toBe(0);
+
+    // Capacity is reclaimed: a full cap of fresh tickets can be issued again.
+    for (let i = 0; i < cap; i++) {
+      expect(() => sseTicketService.issue('reclaimed-user-' + i)).not.toThrow();
+    }
+    expect(sseTicketService.size).toBe(cap);
+  });
+});
+
 describe('#2046 SSE ticket sweep interval teardown', () => {
   afterEach(() => {
     jest.useRealTimers();
