@@ -84,23 +84,37 @@ Once all files are migrated, delete `src/routes/` and `src/routes/v1/index.ts`.
 ## Realtime / SSE
 
 The realtime stream issues short-lived single-use tickets before a client may
-open an SSE connection. Tickets are held in an in-memory map owned by
-`backend/src/services/SSETicketService.ts`; see
-[SSE Ticket Service](#sse-ticket-service) for issuance, storage, TTL and the
-sweep.
+open an SSE connection. Two implementations exist:
+
+- `backend/src/services/SSETicketService.ts` — the Redis-backed store used in
+  deployments that run more than one replica. Tickets are written with a 30
+  second TTL and redeemed with an atomic `GETDEL`, so a ticket can be consumed
+  exactly once across the fleet.
+- `backend/src/services/sseTicketService.ts` — the in-memory store, which keeps
+  tickets in a per-process `Map` bounded by a size cap and reclaimed by a
+  periodic TTL sweep.
+
+See [SSE Ticket Service](#sse-ticket-service) for issuance, storage, TTL, the
+sweep interval, the map size cap and the per-process limitation. The end-to-end
+realtime flow (ticket issuance, stream upgrade and worker queue notifications)
+is described in [worker-queue-status.md](./worker-queue-status.md).
 
 ### Ticket map cap and TTL sweep
 
-- **Size cap** — the ticket map is bounded; it never grows without limit.
+- **Size cap** — the in-memory ticket map is bounded; it never grows without
+  limit. The cap defaults to `DEFAULT_MAX_TICKETS` (10,000) and can be
+  overridden via `config.sseMaxTickets`.
 - **Cap reached** — new ticket issuance is rejected once the map is at its
   cap; existing tickets are not evicted to make room.
 - **TTL sweep** — expired tickets are removed by a periodic sweep that runs on
-  a fixed interval. The sweep interval is the bound on how long an expired
-  ticket can linger in the map, so the effective map size is the number of
-  tickets issued within one TTL window, capped as above.
+  a fixed interval (`DEFAULT_SWEEP_INTERVAL_MS`, 10 seconds). The sweep
+  interval is the bound on how long an expired ticket can linger in the map,
+  so the effective map size is the number of tickets issued within one TTL
+  window, capped as above.
 
-See `backend/src/services/SSETicketService.ts` for the current cap, TTL and
-sweep interval values.
+See `backend/src/services/sseTicketService.ts` for the current cap, TTL and
+sweep interval values, and `backend/src/services/SSETicketService.ts` for the
+Redis-backed variant.
 
 ---
 
@@ -119,9 +133,17 @@ Server-Sent Events (SSE) connections are authenticated with short-lived,
 single-use tickets rather than long-lived bearer tokens. The realtime route
 (`routes/realtime.ts`, migrating to `modules/realtime/` — see the
 [Migration Plan](#migration-plan)) issues and redeems these tickets. The
-service is implemented in `backend/src/services/SSETicketService.ts`; see
-[module-architecture.md](./module-architecture.md) for how it fits with the
-other backend services.
+end-to-end realtime flow is described in
+[worker-queue-status.md](./worker-queue-status.md); see
+[module-architecture.md](./module-architecture.md) for how the service fits
+with the other backend services.
+
+Two implementations back the same interface:
+
+| Implementation | File | Store | Use case |
+|----------------|------|-------|----------|
+| Redis-backed | `backend/src/services/SSETicketService.ts` | Redis, 30s TTL, atomic `GETDEL` | Multi-replica deployments |
+| In-memory | `backend/src/services/sseTicketService.ts` | Per-process `Map`, TTL sweep, size cap | Single-process / local development |
 
 ### Lifecycle
 
@@ -129,13 +151,15 @@ other backend services.
 client ──POST /realtime/ticket──▶ ticket service
                                    │ 1. generate 32 random bytes
                                    │ 2. hex-encode (64 chars)
-                                   │ 3. store in the in-process map:
-                                   │    ticket -> userId, with a 30s TTL
+                                   │ 3. store ticket -> userId
+                                   │    Redis: 30s TTL
+                                   │    in-memory: 30s TTL in the map
                                    ▼
 client ◀──ticket───────────────────┘
 
 client ──GET /realtime/stream?ticket=…──▶ ticket service
                                           │ 4. atomic lookup-and-delete
+                                          │    (Redis GETDEL / map delete)
                                           │ 5. valid   -> open SSE stream
                                           │    missing -> 401
                                           ▼
@@ -145,34 +169,41 @@ client ──GET /realtime/stream?ticket=…──▶ ticket service
 
 - The ticket is 32 cryptographically random bytes, hex-encoded to a 64-character
   string.
-- It is stored in an in-memory map keyed by the ticket value, mapping to the
-  authenticated user, with a **30 second TTL**.
+- It is stored keyed by the ticket value, mapping to the authenticated user,
+  with a **30 second TTL** (`DEFAULT_TTL_MS = 30_000` in the in-memory store;
+  the Redis store sets a 30 second key expiry).
 - Tickets are never logged or echoed back outside the issuance response.
 
 ### Redemption
 
-- Redemption performs an atomic lookup-and-delete, so a ticket can be consumed
-  exactly once even under concurrent requests.
+- Redemption performs an atomic lookup-and-delete (`GETDEL` in Redis, a single
+  map delete in memory), so a ticket can be consumed exactly once even under
+  concurrent requests.
 - A missing or expired ticket yields `401`; the client must request a new one.
 
-### Bounds and sweeping
+### Bounds and sweeping (in-memory store)
 
-- The ticket map is capped in size; when the cap is reached, issuance is
-  rejected rather than growing unbounded.
+- The ticket map is capped in size. The cap defaults to
+  `DEFAULT_MAX_TICKETS = 10_000` and can be overridden via
+  `config.sseMaxTickets`.
+- When the cap is reached, issuance is rejected rather than growing unbounded;
+  existing tickets are not evicted to make room.
 - Expired entries are removed by a periodic sweep that runs on a fixed
-  interval. The sweep timer is `unref`'d so it does not keep the process alive.
+  interval (`DEFAULT_SWEEP_INTERVAL_MS = 10_000`, i.e. every 10 seconds). The
+  sweep timer is `unref`'d so it does not keep the process alive.
 - The sweep interval is the bound on how long an expired ticket can linger in
   the map, so the effective map size is the number of tickets issued within one
   TTL window, capped as above.
-- See `backend/src/services/SSETicketService.ts` for the current cap, TTL and
-  sweep interval values.
+- The Redis-backed store needs no sweep: Redis expires keys after the 30 second
+  TTL and `GETDEL` removes redeemed tickets immediately.
 
 ### Per-process limitation
 
-The ticket map lives in the memory of a single Node.js process. It is **not**
-shared between replicas and is not backed by Redis or any other external store.
+The in-memory ticket map lives in the memory of a single Node.js process. It is
+**not** shared between replicas and is not backed by Redis or any other
+external store.
 
-Consequences for multi-replica deployments:
+Consequences for multi-replica deployments using the in-memory store:
 
 - A ticket issued by one replica can only be redeemed by that same replica. If
   the SSE stream request is load-balanced to a different replica, redemption
@@ -184,4 +215,5 @@ Consequences for multi-replica deployments:
 
 Deployments that run more than one backend replica must therefore either pin
 ticket issuance and stream requests to the same replica (for example with
-sticky sessions) or move the ticket store to shared state.
+sticky sessions) or use the shared Redis-backed store
+(`backend/src/services/SSETicketService.ts`).
