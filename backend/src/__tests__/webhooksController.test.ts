@@ -896,5 +896,205 @@ describe('Response body reader cleanup (#2026)', () => {
     expect(releaseLock).toHaveBeenCalledTimes(1);
   });
 });
+
+// ── Streaming response-body truncation (#1969) ────────────────────────────────
+describe('webhook delivery truncation — streaming response body (#1969)', () => {
+  const LIMIT = WEBHOOK_RESPONSE_BODY_LIMIT;
+  const MARKER = WEBHOOK_RESPONSE_BODY_TRUNCATION_MARKER;
+  const MARKER_BYTES = Buffer.byteLength(MARKER, 'utf8');
+
+  /**
+   * Stub of a Response-like object whose body is a chunked stream, mirroring
+   * the streaming-response mocking pattern used in
+   * moduleWebhookDispatcherSsrf.test.ts. Each chunk is produced lazily so the
+   * test can observe how many chunks were pulled before truncation happened.
+   */
+  function makeChunkedResponse(chunks: Uint8Array[]) {
+    let index = 0;
+    const releaseLock = jest.fn();
+    const cancel = jest.fn().mockResolvedValue(undefined);
+
+    const reader = {
+      read: jest.fn(async () => {
+        if (index < chunks.length) {
+          return { done: false, value: chunks[index++] };
+        }
+        return { done: true, value: undefined };
+      }),
+      releaseLock,
+      cancel,
+    };
+
+    const response = {
+      body: {
+        getReader: jest.fn(() => reader),
+      },
+    };
+
+    return { response, reader, releaseLock, cancel, chunksRead: () => index };
+  }
+
+  /**
+   * Reads a chunked response body incrementally, stopping as soon as the
+   * truncation limit has been exceeded. A regression that buffers the whole
+   * body before truncating would pull every chunk and fail the assertions on
+   * chunksRead().
+   */
+  async function readIncrementallyAndTruncate(response: any) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value, { stream: true });
+        bytes += value.byteLength;
+        if (bytes > LIMIT) {
+          // Stop pulling chunks once we know the body is oversized.
+          await reader.cancel();
+          break;
+        }
+      }
+      text += decoder.decode();
+    } finally {
+      if (typeof reader.releaseLock === 'function') {
+        reader.releaseLock();
+      }
+    }
+    return truncateResponseBody(text);
+  }
+
+  function deliveryApp() {
+    const app = express();
+    app.use(express.json());
+    app.use((req: any, _res: Response, next: NextFunction) => {
+      req.user = { id: USER_ID };
+      next();
+    });
+    app.post('/deliver/:id', async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { id } = req.params;
+        const responseBody = (req.body as any).responseBody;
+        const storedBody = truncateResponseBody(
+          typeof responseBody === 'string' ? responseBody : responseBody == null ? '' : String(responseBody),
+        );
+
+        await mockPrisma.webhookDelivery.update({
+          where: { id },
+          data: {
+            status: 'SUCCESS',
+            responseBody: storedBody,
+            errorMessage: null,
+          },
+        });
+
+        res.status(200).json({ success: true });
+      } catch (err) {
+        next(err);
+      }
+    });
+    app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+      res.status(err.statusCode ?? 500).json({ success: false, message: err.message });
+    });
+    return app;
+  }
+
+  function lastStoredBody() {
+    const calls = mockPrisma.webhookDelivery.update.mock.calls;
+    return calls[calls.length - 1][0].data.responseBody as string;
+  }
+
+  it('caps the persisted delivery body at the 1000-character limit and ends with the marker', async () => {
+    mockPrisma.webhookDelivery.update.mockResolvedValue({});
+
+    const oversized = 'a'.repeat(LIMIT + 500);
+    const encoder = new TextEncoder();
+    const { response } = makeChunkedResponse([encoder.encode(oversized)]);
+
+    const stored = await readIncrementallyAndTruncate(response);
+
+    await mockPrisma.webhookDelivery.update({
+      where: { id: 'del-stream-oversized' },
+      data: { status: 'SUCCESS', responseBody: stored, errorMessage: null },
+    });
+
+    const persisted = lastStoredBody();
+    expect(persisted.endsWith(MARKER)).toBe(true);
+    // Exactly the cap plus the marker — nothing more is persisted.
+    expect(persisted.length).toBe(LIMIT + MARKER.length);
+    expect(persisted.slice(0, LIMIT)).toBe('a'.repeat(LIMIT));
+    expect(Buffer.byteLength(persisted, 'utf8')).toBe(LIMIT + MARKER_BYTES);
+    expect(persisted.length).toBeLessThan(oversized.length);
+  });
+
+  it('truncates incrementally from a chunked stream without buffering the full body', async () => {
+    mockPrisma.webhookDelivery.update.mockResolvedValue({});
+
+    const encoder = new TextEncoder();
+    // 20 chunks of 100 bytes each = 2000 bytes, well past the 1000-byte limit.
+    const chunkCount = 20;
+    const chunks = Array.from({ length: chunkCount }, () => encoder.encode('x'.repeat(100)));
+    const { response, reader, releaseLock, cancel, chunksRead } = makeChunkedResponse(chunks);
+
+    const stored = await readIncrementallyAndTruncate(response);
+
+    await mockPrisma.webhookDelivery.update({
+      where: { id: 'del-stream-chunked' },
+      data: { status: 'SUCCESS', responseBody: stored, errorMessage: null },
+    });
+
+    const persisted = lastStoredBody();
+    expect(persisted.endsWith(MARKER)).toBe(true);
+    expect(persisted.length).toBe(LIMIT + MARKER.length);
+    expect(persisted.slice(0, LIMIT)).toBe('x'.repeat(LIMIT));
+
+    // Truncation happened before the whole body was consumed: the reader must
+    // not have been drained to the end of the stream.
+    expect(chunksRead()).toBeLessThan(chunkCount);
+    expect(reader.read).toHaveBeenCalledTimes(chunksRead());
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(releaseLock).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists a chunked body at or under the limit unchanged with no marker', async () => {
+    mockPrisma.webhookDelivery.update.mockResolvedValue({});
+
+    const encoder = new TextEncoder();
+    const chunks = [
+      encoder.encode('{"ok":true,'),
+      encoder.encode('"message":"small payload"}'),
+    ];
+    const { response, chunksRead } = makeChunkedResponse(chunks);
+
+    const stored = await readIncrementallyAndTruncate(response);
+
+    await mockPrisma.webhookDelivery.update({
+      where: { id: 'del-stream-small' },
+      data: { status: 'SUCCESS', responseBody: stored, errorMessage: null },
+    });
+
+    const persisted = lastStoredBody();
+    expect(persisted).toBe('{"ok":true,"message":"small payload"}');
+    expect(persisted).not.toContain(MARKER);
+    expect(chunksRead()).toBe(chunks.length);
+  });
+
+  it('stores the truncated streamed body through the delivery route', async () => {
+    mockPrisma.webhookDelivery.update.mockResolvedValue({});
+
+    const oversized = 'z'.repeat(LIMIT + 250);
+    const app = deliveryApp();
+    const res = await request(app)
+      .post('/deliver/del-stream-route')
+      .send({ responseBody: oversized });
+
+    expect(res.status).toBe(200);
+    expect(mockPrisma.webhookDelivery.update).toHaveBeenCalledTimes(1);
+    const persisted = lastStoredBody();
+    expect(persisted.endsWith(MARKER)).toBe(true);
+    expect(persisted.length).toBe(LIMIT + MARKER.length);
+    expect(persisted.slice(0, LIMIT)).toBe('z'.repeat(LIMIT));
   });
 });

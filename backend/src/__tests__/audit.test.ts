@@ -458,6 +458,39 @@ describe('audit middleware', () => {
         expect(logged.metadata).toMatchObject(mutation.metadata());
       });
 
+      it('does not leak sensitive field values into the audit entry', () => {
+        const mw = audit(
+          mutation.action,
+          mutation.resourceType,
+          () => mutation.resourceId,
+          () => ({
+            ...mutation.metadata(),
+            password: 'admin-password-value',
+            token: 'admin-bearer-value',
+            secret: 'admin-secret-value',
+            apiKey: 'admin-api-key-value',
+          }),
+        );
+        const req = makeAdminReq();
+        const res = makeRes(200);
+
+        mw(req, res as Response, jest.fn() as NextFunction);
+        res.emit('finish');
+
+        expect(mockLog).toHaveBeenCalledTimes(1);
+        const logged = mockLog.mock.calls[0][0];
+        expect(logged.metadata.password).toBe('[REDACTED]');
+        expect(logged.metadata.token).toBe('[REDACTED]');
+        expect(logged.metadata.secret).toBe('[REDACTED]');
+        expect(logged.metadata.apiKey).toBe('[REDACTED]');
+
+        const serialized = JSON.stringify(logged);
+        expect(serialized).not.toContain('admin-password-value');
+        expect(serialized).not.toContain('admin-bearer-value');
+        expect(serialized).not.toContain('admin-secret-value');
+        expect(serialized).not.toContain('admin-api-key-value');
+      });
+
       it('takes the actor id from the authenticated request, not the body', () => {
         const mw = audit(
           mutation.action,
@@ -507,6 +540,123 @@ describe('audit middleware', () => {
         res.emit('finish');
 
         expect(mockLog).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('failure-path auditing', () => {
+      it('writes an audit entry for a config PUT validation failure (400)', () => {
+        const mw = audit(
+          'admin:config:update',
+          'config',
+          () => 'config-key-invalid',
+          () => ({ key: 'config-key-invalid', outcome: 'validation_failed' }),
+        );
+        const req = makeAdminReq();
+        const res = makeRes(400);
+
+        mw(req, res as Response, jest.fn() as NextFunction);
+        res.emit('finish');
+
+        expect(mockLog).toHaveBeenCalledTimes(1);
+        expect(mockLog.mock.calls[0][0]).toMatchObject({
+          actorId: 'admin-1',
+          action: 'admin:config:update',
+          resourceType: 'config',
+          resourceId: 'config-key-invalid',
+          metadata: { key: 'config-key-invalid', outcome: 'validation_failed' },
+        });
+      });
+
+      it('writes an audit entry for a cache clear failure (500)', () => {
+        const mw = audit(
+          'admin:cache:clear',
+          'cache',
+          () => 'cache-1',
+          () => ({ scope: 'all', outcome: 'failed' }),
+        );
+        const req = makeAdminReq();
+        const res = makeRes(500);
+
+        mw(req, res as Response, jest.fn() as NextFunction);
+        res.emit('finish');
+
+        expect(mockLog).toHaveBeenCalledTimes(1);
+        expect(mockLog.mock.calls[0][0]).toMatchObject({
+          actorId: 'admin-1',
+          action: 'admin:cache:clear',
+          resourceType: 'cache',
+          resourceId: 'cache-1',
+          metadata: { scope: 'all', outcome: 'failed' },
+        });
+      });
+
+      it('writes an audit entry for a job retry failure (500)', () => {
+        const mw = audit(
+          'admin:job:retry',
+          'job',
+          () => 'job-1',
+          () => ({ jobId: 'job-1', outcome: 'failed' }),
+        );
+        const req = makeAdminReq();
+        const res = makeRes(500);
+
+        mw(req, res as Response, jest.fn() as NextFunction);
+        res.emit('finish');
+
+        expect(mockLog).toHaveBeenCalledTimes(1);
+        expect(mockLog.mock.calls[0][0]).toMatchObject({
+          actorId: 'admin-1',
+          action: 'admin:job:retry',
+          resourceType: 'job',
+          resourceId: 'job-1',
+          metadata: { jobId: 'job-1', outcome: 'failed' },
+        });
+      });
+
+      it('writes an audit entry for a migration run failure (500)', () => {
+        const mw = audit(
+          'admin:migration:run',
+          'migration',
+          () => 'migration-1',
+          () => ({ migrationId: 'migration-1', outcome: 'failed' }),
+        );
+        const req = makeAdminReq();
+        const res = makeRes(500);
+
+        mw(req, res as Response, jest.fn() as NextFunction);
+        res.emit('finish');
+
+        expect(mockLog).toHaveBeenCalledTimes(1);
+        expect(mockLog.mock.calls[0][0]).toMatchObject({
+          actorId: 'admin-1',
+          action: 'admin:migration:run',
+          resourceType: 'migration',
+          resourceId: 'migration-1',
+          metadata: { migrationId: 'migration-1', outcome: 'failed' },
+        });
+      });
+
+      it('writes an audit entry for a migration rollback failure (500)', () => {
+        const mw = audit(
+          'admin:migration:rollback',
+          'migration',
+          () => 'migration-2',
+          () => ({ migrationId: 'migration-2', outcome: 'failed' }),
+        );
+        const req = makeAdminReq();
+        const res = makeRes(500);
+
+        mw(req, res as Response, jest.fn() as NextFunction);
+        res.emit('finish');
+
+        expect(mockLog).toHaveBeenCalledTimes(1);
+        expect(mockLog.mock.calls[0][0]).toMatchObject({
+          actorId: 'admin-1',
+          action: 'admin:migration:rollback',
+          resourceType: 'migration',
+          resourceId: 'migration-2',
+          metadata: { migrationId: 'migration-2', outcome: 'failed' },
+        });
       });
     });
   });
