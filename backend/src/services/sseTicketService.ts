@@ -17,6 +17,12 @@ export interface SseTicket {
   expiresAt: number;
 }
 
+export interface SseTicketServiceOptions {
+  ttlMs?: number;
+  sweepIntervalMs?: number;
+  maxTickets?: number;
+}
+
 const DEFAULT_TTL_MS = 30_000;
 const DEFAULT_SWEEP_INTERVAL_MS = 10_000;
 const DEFAULT_MAX_TICKETS = 10_000;
@@ -37,13 +43,22 @@ export class SseTicketService {
   private sweepInterval: NodeJS.Timeout | undefined;
 
   constructor(
-    ttlMs: number = DEFAULT_TTL_MS,
+    ttlMsOrOptions: number | SseTicketServiceOptions = DEFAULT_TTL_MS,
     sweepIntervalMs: number = DEFAULT_SWEEP_INTERVAL_MS,
     maxTickets: number = resolveMaxTickets(),
   ) {
-    this.ttlMs = ttlMs;
-    this.sweepIntervalMs = sweepIntervalMs;
-    this.maxTickets = maxTickets > 0 ? Math.floor(maxTickets) : DEFAULT_MAX_TICKETS;
+    const options = typeof ttlMsOrOptions === 'object'
+      ? ttlMsOrOptions
+      : { ttlMs: ttlMsOrOptions, sweepIntervalMs, maxTickets };
+    this.ttlMs = typeof options.ttlMs === 'number' ? options.ttlMs : DEFAULT_TTL_MS;
+    this.sweepIntervalMs =
+      typeof options.sweepIntervalMs === 'number'
+        ? options.sweepIntervalMs
+        : DEFAULT_SWEEP_INTERVAL_MS;
+    this.maxTickets =
+      typeof options.maxTickets === 'number' && options.maxTickets > 0
+        ? Math.floor(options.maxTickets)
+        : resolveMaxTickets();
     this.start();
   }
 
@@ -64,7 +79,6 @@ export class SseTicketService {
   getSweepInterval(): NodeJS.Timeout | undefined {
     return this.sweepInterval;
   }
-=======
 
   issue(userId: string): string {
     // Drop dead entries first so they never count against the cap.
@@ -115,6 +129,40 @@ export class SseTicketService {
     return this.tickets.size;
   }
 
+  async generateTicket(userId: string): Promise<string> {
+    return this.issue(userId);
+  }
+
+  async validateAndConsume(ticket: string): Promise<string | null> {
+    if (!ticket) return null;
+    return this.consume(ticket)?.userId ?? null;
+  }
+
+  issueTicket(userId: string): string {
+    return this.issue(userId);
+  }
+
+  consumeTicket(ticket: string): string | null {
+    return this.consume(ticket)?.userId ?? null;
+  }
+
+  getTtlMs(): number {
+    return this.ttlMs;
+  }
+
+  clear(): void {
+    this.tickets.clear();
+    this.updateGauge();
+  }
+
+  has(ticket: string): boolean {
+    return this.tickets.has(ticket);
+  }
+
+  shutdown(): void {
+    this.stop();
+  }
+
   private updateGauge(): void {
     setGauge('sseTicketsActive', this.tickets.size);
   }
@@ -126,3 +174,5 @@ export class SseTicketService {
     }
   }
 }
+
+export const sseTicketService = new SseTicketService();

@@ -1,16 +1,13 @@
-import { jest } from '@jest/globals';
+import { SseTicketService } from '../services/sseTicketService';
 
-// Mock Redis and logger before importing the service so the module picks up the stubs.
-jest.mock('../services/redis', () => ({
-  redis: {
-    set: jest.fn(async () => 'OK'),
-    get: jest.fn(async () => null),
-    del: jest.fn(async () => 1),
-    expire: jest.fn(async () => 1),
+jest.mock('../lib/prisma', () => ({
+  prisma: {
+    $queryRaw: jest.fn(),
+    $executeRaw: jest.fn(),
   },
 }));
 
-jest.mock('../utils/logger', () => ({
+jest.mock('../lib/logger', () => ({
   logger: {
     info: jest.fn(),
     warn: jest.fn(),
@@ -19,107 +16,170 @@ jest.mock('../utils/logger', () => ({
   },
 }));
 
-import { SSETicketService } from '../services/SSETicketService';
+jest.mock('../lib/redis', () => ({
+  redis: {
+    get: jest.fn(),
+    set: jest.fn(),
+    del: jest.fn(),
+  },
+}));
 
-describe('SSETicketService TTL and sweep', () => {
-  const TICKET_TTL_S = 60;
-  const SWEEP_INTERVAL_MS = 30_000;
+describe('SseTicketService', () => {
+  const TTL_MS = 1000;
+  const SWEEP_INTERVAL_MS = 500;
+  const CAP = 5;
 
-  let service: SSETicketService;
+  let service: SseTicketService;
 
   beforeEach(() => {
     jest.useFakeTimers();
-    service = new SSETicketService({
-      ttlSeconds: TICKET_TTL_S,
+    jest.setSystemTime(new Date('2024-01-01T00:00:00.000Z'));
+    service = new SseTicketService({
+      ttlMs: TTL_MS,
       sweepIntervalMs: SWEEP_INTERVAL_MS,
+      maxTickets: CAP,
     });
   });
 
   afterEach(() => {
-    service.shutdown();
-    jest.clearAllTimers();
+    service.stop();
     jest.useRealTimers();
     jest.clearAllMocks();
   });
 
-  it('rejects a ticket older than the configured TTL on redemption', async () => {
-    const ticket = await service.issue('user-1');
+  describe('issuance', () => {
+    it('returns a hex ticket string', () => {
+      const ticket = service.issue('user-1');
+      expect(typeof ticket).toBe('string');
+      expect(ticket).toMatch(/^[0-9a-f]+$/);
+    });
 
-    // Advance past the TTL.
-    jest.advanceTimersByTime((TICKET_TTL_S + 1) * 1000);
+    it('stores an entry with the given userId and expiresAt = now + ttl', () => {
+      const now = Date.now();
+      const ticket = service.issue('user-1');
+      const entry = service.consume(ticket);
+      expect(entry).toBeDefined();
+      expect(entry?.userId).toBe('user-1');
+      expect(entry?.expiresAt).toBe(now + TTL_MS);
+    });
 
-    const result = await service.validateAndConsume(ticket);
-    expect(result).toBeNull();
+    it('issues distinct tickets for successive calls', () => {
+      const a = service.issue('user-1');
+      const b = service.issue('user-1');
+      expect(a).not.toBe(b);
+    });
   });
 
-  it('accepts a fresh ticket within the TTL', async () => {
-    const ticket = await service.issue('user-1');
+  describe('validation', () => {
+    it('consume() returns the entry for a valid ticket', () => {
+      const ticket = service.issue('user-1');
+      const entry = service.consume(ticket);
+      expect(entry).toBeDefined();
+      expect(entry?.userId).toBe('user-1');
+    });
 
-    // Advance but stay within the TTL.
-    jest.advanceTimersByTime((TICKET_TTL_S - 1) * 1000);
-
-    const result = await service.validateAndConsume(ticket);
-    expect(result).not.toBeNull();
+    it('consume() returns undefined for an unknown ticket', () => {
+      const entry = service.consume('deadbeef');
+      expect(entry).toBeUndefined();
+    });
   });
 
-  it('sweep removes expired tickets and leaves fresh ones intact', async () => {
-    const expiredTicket = await service.issue('user-expired');
+  describe('expiry', () => {
+    it('consume() returns undefined after the TTL has elapsed', () => {
+      const ticket = service.issue('user-1');
+      jest.advanceTimersByTime(TTL_MS + 1);
+      const entry = service.consume(ticket);
+      expect(entry).toBeUndefined();
+    });
 
-    // Advance past the TTL so the first ticket is expired.
-    jest.advanceTimersByTime((TICKET_TTL_S + 1) * 1000);
-
-    const freshTicket = await service.issue('user-fresh');
-
-    // Trigger the sweep.
-    jest.advanceTimersByTime(SWEEP_INTERVAL_MS);
-
-    // The expired ticket should be gone.
-    const expiredResult = await service.validateAndConsume(expiredTicket);
-    expect(expiredResult).toBeNull();
-
-    // The fresh ticket should still be valid.
-    const freshResult = await service.validateAndConsume(freshTicket);
-    expect(freshResult).not.toBeNull();
+    it('consume() still returns the entry just before the TTL elapses', () => {
+      const ticket = service.issue('user-1');
+      jest.advanceTimersByTime(TTL_MS - 1);
+      const entry = service.consume(ticket);
+      expect(entry).toBeDefined();
+      expect(entry?.userId).toBe('user-1');
+    });
   });
 
-  it('issues a ticket and looks it up while valid', () => {
-    const ticket = service.issueTicket('user-1');
+  describe('sweep', () => {
+    it('unrefs the sweep interval', () => {
+      service.stop();
+      const handle = {
+        unref: jest.fn(),
+        hasRef: jest.fn(() => false),
+      };
+      const setIntervalSpy = jest
+        .spyOn(global, 'setInterval')
+        .mockReturnValue(handle as unknown as NodeJS.Timeout);
 
-    expect(ticket).toBeTruthy();
-    expect(service.consumeTicket(ticket)).toBe('user-1');
+      service.start();
+
+      expect(handle.unref).toHaveBeenCalledTimes(1);
+      setIntervalSpy.mockRestore();
+    });
+
+    it('removes expired tickets so they are no longer consumable', () => {
+      const ticket = service.issue('user-1');
+      jest.advanceTimersByTime(TTL_MS + 1);
+      service.sweep();
+      const entry = service.consume(ticket);
+      expect(entry).toBeUndefined();
+    });
+
+    it('removes expired tickets when the sweep interval fires', () => {
+      const ticket = service.issue('user-1');
+      jest.advanceTimersByTime(TTL_MS + SWEEP_INTERVAL_MS);
+      const entry = service.consume(ticket);
+      expect(entry).toBeUndefined();
+    });
+
+    it('keeps unexpired tickets after a sweep', () => {
+      const ticket = service.issue('user-1');
+      service.sweep();
+      const entry = service.consume(ticket);
+      expect(entry).toBeDefined();
+      expect(entry?.userId).toBe('user-1');
+    });
   });
 
-  it('rejects a ticket after its TTL elapses', () => {
-    const ticket = service.issueTicket('user-1');
-
-    jest.advanceTimersByTime(service.getTtlMs() + 1);
-
-    expect(service.consumeTicket(ticket)).toBeNull();
+  describe('single-use', () => {
+    it('a consumed ticket cannot be reused', () => {
+      const ticket = service.issue('user-1');
+      const first = service.consume(ticket);
+      expect(first).toBeDefined();
+      const second = service.consume(ticket);
+      expect(second).toBeUndefined();
+    });
   });
 
-  it('sweeps expired entries and leaves live ones intact', () => {
-    const expired = service.issueTicket('user-expired');
+  describe('cap behaviour', () => {
+    it('keeps the map size bounded when issuing beyond the cap', () => {
+      const tickets: string[] = [];
+      for (let i = 0; i < CAP + 3; i++) {
+        tickets.push(service.issue(`user-${i}`));
+      }
+      // All but the most recent CAP tickets should have been evicted.
+      const consumable = tickets.filter((t) => service.consume(t) !== undefined);
+      expect(consumable.length).toBeLessThanOrEqual(CAP);
+    });
 
-    jest.advanceTimersByTime(service.getTtlMs() + 1);
+    it('evicts the oldest ticket when the cap is exceeded', () => {
+      const oldest = service.issue('user-oldest');
+      for (let i = 0; i < CAP; i++) {
+        service.issue(`user-${i}`);
+      }
+      const entry = service.consume(oldest);
+      expect(entry).toBeUndefined();
+    });
 
-    const live = service.issueTicket('user-live');
-
-    service.sweep();
-
-    expect(service.consumeTicket(expired)).toBeNull();
-    expect(service.consumeTicket(live)).toBe('user-live');
-  });
-
-  it('clears the sweep interval on shutdown', () => {
-    const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
-
-    service.shutdown();
-
-    expect(clearIntervalSpy).toHaveBeenCalled();
-
-    // After shutdown, advancing timers should not throw or run sweeps.
-    expect(() => jest.advanceTimersByTime(SWEEP_INTERVAL_MS * 2)).not.toThrow();
-
-    clearIntervalSpy.mockRestore();
+    it('retains the most recently issued ticket when the cap is exceeded', () => {
+      for (let i = 0; i < CAP; i++) {
+        service.issue(`user-${i}`);
+      }
+      const newest = service.issue('user-newest');
+      const entry = service.consume(newest);
+      expect(entry).toBeDefined();
+      expect(entry?.userId).toBe('user-newest');
+    });
   });
 });
