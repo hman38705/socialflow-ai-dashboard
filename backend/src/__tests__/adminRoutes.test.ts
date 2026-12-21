@@ -899,6 +899,185 @@ describe('Admin numeric and flag parameter validation (#1962)', () => {
   });
 });
 
+describe('Admin numeric and boolean input validation (#1971)', () => {
+  beforeEach(() => {
+    RoleStore.assign('admin-user', 'admin');
+    jest.clearAllMocks();
+  });
+
+  describe('limit', () => {
+    it.each([
+      { label: 'non-numeric string', limit: 'abc' },
+      { label: 'negative number', limit: -1 },
+      { label: 'zero', limit: 0 },
+      { label: 'out-of-range value', limit: MAX_ADMIN_LIMIT + 1 },
+    ])(
+      'rejects $label limit on GET /admin/jobs/queues with 400',
+      async ({ limit }) => {
+        const res = await request(app)
+          .get('/admin/jobs/queues')
+          .query({ limit })
+          .set('x-test-user-id', 'admin-user');
+        expect(res.status).toBe(400);
+        expectErrorShape(res.body);
+        expect(jobAdminService.getDiscoveredQueueNames).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { label: 'minimum', limit: 1 },
+      { label: 'mid-range', limit: 10 },
+      { label: 'maximum', limit: MAX_ADMIN_LIMIT },
+    ])(
+      'accepts $label limit on GET /admin/jobs/queues',
+      async ({ limit }) => {
+        const res = await request(app)
+          .get('/admin/jobs/queues')
+          .query({ limit })
+          .set('x-test-user-id', 'admin-user');
+        expect(res.status).toBe(200);
+        expect(jobAdminService.getDiscoveredQueueNames).toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('batchSize', () => {
+    it.each([
+      { label: 'non-numeric string', batchSize: 'abc' },
+      { label: 'negative number', batchSize: -1 },
+      { label: 'zero', batchSize: 0 },
+      { label: 'out-of-range value', batchSize: MAX_BATCH_SIZE + 1 },
+    ])(
+      'rejects $label batchSize on POST /admin/jobs/retry with 400',
+      async ({ batchSize }) => {
+        const res = await request(app)
+          .post('/admin/jobs/retry')
+          .set('x-test-user-id', 'admin-user')
+          .send({ batchSize });
+        expect(res.status).toBe(400);
+        expectErrorShape(res.body);
+        expect(retryFailedJobs).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { label: 'non-numeric string', batchSize: 'abc' },
+      { label: 'negative number', batchSize: -1 },
+      { label: 'zero', batchSize: 0 },
+      { label: 'out-of-range value', batchSize: MAX_BATCH_SIZE + 1 },
+    ])(
+      'rejects $label batchSize on POST /admin/cache/clear with 400',
+      async ({ batchSize }) => {
+        const res = await request(app)
+          .post('/admin/cache/clear')
+          .set('x-test-user-id', 'admin-user')
+          .send({ pattern: 'user:*', batchSize });
+        expect(res.status).toBe(400);
+        expectErrorShape(res.body);
+        expect(clearCache).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { label: 'minimum', batchSize: 1 },
+      { label: 'mid-range', batchSize: 10 },
+      { label: 'maximum', batchSize: MAX_BATCH_SIZE },
+    ])(
+      'accepts $label batchSize on POST /admin/jobs/retry',
+      async ({ batchSize }) => {
+        const res = await request(app)
+          .post('/admin/jobs/retry')
+          .set('x-test-user-id', 'admin-user')
+          .send({ batchSize });
+        expect(res.status).toBe(200);
+        expect(retryFailedJobs).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  describe('dryRun', () => {
+    it.each([
+      { label: 'string', dryRun: 'yes' },
+      { label: 'number', dryRun: 1 },
+      { label: 'negative number', dryRun: -1 },
+      { label: 'null', dryRun: null },
+    ])(
+      'rejects $label dryRun on POST /admin/migrations/run with 400',
+      async ({ dryRun }) => {
+        const res = await request(app)
+          .post('/admin/migrations/run')
+          .set('x-test-user-id', 'admin-user')
+          .send({ force: true, dryRun });
+        expect(res.status).toBe(400);
+        expectErrorShape(res.body);
+        expect(runMigrations).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { label: 'true', dryRun: true },
+      { label: 'false', dryRun: false },
+    ])(
+      'accepts boolean $label dryRun on POST /admin/migrations/run',
+      async ({ dryRun }) => {
+        const res = await request(app)
+          .post('/admin/migrations/run')
+          .set('x-test-user-id', 'admin-user')
+          .send({ force: true, dryRun });
+        expect(res.status).toBe(200);
+        expect(runMigrations).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  describe('force', () => {
+    it.each([
+      { label: 'string', force: 'false' },
+      { label: 'number', force: 1 },
+      { label: 'negative number', force: -1 },
+      { label: 'null', force: null },
+    ])(
+      'rejects $label force on POST /admin/migrations/run with 400',
+      async ({ force }) => {
+        const res = await request(app)
+          .post('/admin/migrations/run')
+          .set('x-test-user-id', 'admin-user')
+          .send({ force });
+        expect(res.status).toBe(400);
+        expectErrorShape(res.body);
+        expect(runMigrations).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { label: 'string', force: 'false' },
+      { label: 'number', force: 1 },
+      { label: 'negative number', force: -1 },
+      { label: 'null', force: null },
+    ])(
+      'rejects $label force on POST /admin/migrations/test/rollback with 400',
+      async ({ force }) => {
+        const res = await request(app)
+          .post('/admin/migrations/test/rollback')
+          .set('x-test-user-id', 'admin-user')
+          .send({ force });
+        expect(res.status).toBe(400);
+        expectErrorShape(res.body);
+        expect(rollbackMigration).not.toHaveBeenCalled();
+      },
+    );
+
+    it('accepts boolean true force on POST /admin/migrations/run', async () => {
+      const res = await request(app)
+        .post('/admin/migrations/run')
+        .set('x-test-user-id', 'admin-user')
+        .send({ force: true });
+      expect(res.status).toBe(200);
+      expect(runMigrations).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
 describe('SSE ticket map size cap eviction (#2064)', () => {
   beforeEach(() => {
     jest.useFakeTimers();

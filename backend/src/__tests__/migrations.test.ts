@@ -839,6 +839,142 @@ describe('Migration Service — Lock, Checksum & Idempotency', () => {
     });
   });
 
+  describe('Force Guard (route level, precondition)', () => {
+    // Contract for the force precondition guard: a forced run is only allowed
+    // when the caller has the elevated permission AND the precondition holds
+    // (the caller explicitly confirms the force). Without the confirmation the
+    // request is rejected with 403 and the response must not leak internal
+    // details (stack traces, error messages, service internals).
+    const FORCE_PERMISSION = 'admin:migrations:force';
+
+    interface PreconditionUser {
+      id: string;
+      isAdmin: boolean;
+      permissions: string[];
+    }
+
+    function buildPreconditionGuardedApp(
+      runMigrationsMock: jest.Mock,
+      logger: Logger,
+    ): Express {
+      const app = express();
+      app.use(express.json());
+
+      app.use((req, _res, next) => {
+        (req as unknown as { user: PreconditionUser }).user = {
+          id: 'admin-test-user',
+          isAdmin: true,
+          permissions: (req.headers['x-permissions'] as string | undefined)
+            ?.split(',')
+            .filter(Boolean) ?? [],
+        };
+        next();
+      });
+
+      app.post('/admin/migrations/run', async (req, res) => {
+        const user = (req as unknown as { user: PreconditionUser }).user;
+        const body = (req.body ?? {}) as Record<string, unknown>;
+
+        let flags: MigrationFlags;
+        try {
+          flags = parseMigrationFlags(body);
+        } catch (err) {
+          res.status(400).json({ error: (err as Error).message });
+          return;
+        }
+
+        if (flags.force && !user.permissions.includes(FORCE_PERMISSION)) {
+          res.status(403).json({
+            error: 'Forbidden',
+            code: 'MIGRATION_FORCE_PERMISSION_REQUIRED',
+          });
+          return;
+        }
+
+        if (flags.force && body.confirmForce !== true) {
+          res.status(403).json({
+            error: 'Forbidden',
+            code: 'MIGRATION_FORCE_CONFIRMATION_REQUIRED',
+          });
+          return;
+        }
+
+        if (flags.force) {
+          logger.warn('Forced migration run requested', {
+            actorId: user.id,
+          });
+        }
+
+        const result = await runMigrationsMock(flags);
+        res.status(200).json(result);
+      });
+
+      return app;
+    }
+
+    let app: Express;
+    let runMigrationsMock: jest.Mock;
+    let guardLogger: Logger;
+
+    beforeEach(() => {
+      runMigrationsMock = jest.fn().mockResolvedValue({
+        executed: [],
+        skipped: [],
+        failed: [],
+        dryRun: false,
+        lockAcquired: true,
+      });
+      guardLogger = {
+        info: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+        debug: jest.fn(),
+      } as unknown as Logger;
+      app = buildPreconditionGuardedApp(runMigrationsMock, guardLogger);
+    });
+
+    it('should reject a forced run without the required precondition', async () => {
+      const response = await request(app)
+        .post('/admin/migrations/run')
+        .set('x-permissions', FORCE_PERMISSION)
+        .send({ force: true })
+        .expect(403);
+
+      expect(response.body.code).toBe('MIGRATION_FORCE_CONFIRMATION_REQUIRED');
+      expect(runMigrationsMock).not.toHaveBeenCalled();
+      expect(guardLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it('should not leak internal details in the rejection response', async () => {
+      const response = await request(app)
+        .post('/admin/migrations/run')
+        .set('x-permissions', FORCE_PERMISSION)
+        .send({ force: true })
+        .expect(403);
+
+      const serialized = JSON.stringify(response.body);
+      expect(response.body).not.toHaveProperty('stack');
+      expect(response.body).not.toHaveProperty('details');
+      expect(serialized).not.toMatch(/at\s+\S+\s+\(/);
+      expect(serialized).not.toMatch(/migrationService|node_modules|Error:/);
+      expect(Object.keys(response.body).sort()).toEqual(['code', 'error']);
+    });
+
+    it('should allow a forced run when the precondition is satisfied', async () => {
+      await request(app)
+        .post('/admin/migrations/run')
+        .set('x-permissions', FORCE_PERMISSION)
+        .send({ force: true, confirmForce: true })
+        .expect(200);
+
+      expect(runMigrationsMock).toHaveBeenCalledTimes(1);
+      expect(runMigrationsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ force: true }),
+      );
+      expect(guardLogger.warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Route Flag Validation (dryRun / force)', () => {
     let app: Express;
     let runMigrationsMock: jest.Mock;
