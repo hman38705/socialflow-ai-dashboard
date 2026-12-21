@@ -162,8 +162,11 @@ export async function readBodyCapped(res: Response, maxBytes: number): Promise<s
     while (received < maxBytes) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value);
-      received += value.byteLength;
+      const remaining = maxBytes - received;
+      const capped = value.subarray(0, remaining);
+      chunks.push(capped);
+      received += capped.byteLength;
+      if (received >= maxBytes) break;
     }
   } finally {
     await reader.cancel().catch(() => undefined);
@@ -182,8 +185,11 @@ export async function readBodyCappedFromStream(
   const chunks: Buffer[] = [];
   let received = 0;
   for await (const chunk of stream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    received += chunks[chunks.length - 1].byteLength;
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    const remaining = maxBytes - received;
+    const capped = buffer.subarray(0, remaining);
+    chunks.push(capped);
+    received += capped.byteLength;
     if (received >= maxBytes) break;
   }
   stream.destroy();

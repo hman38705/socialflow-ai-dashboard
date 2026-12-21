@@ -102,6 +102,22 @@ describe('SseTicketService', () => {
   });
 
   describe('sweep', () => {
+    it('unrefs the sweep interval', () => {
+      service.stop();
+      const handle = {
+        unref: jest.fn(),
+        hasRef: jest.fn(() => false),
+      };
+      const setIntervalSpy = jest
+        .spyOn(global, 'setInterval')
+        .mockReturnValue(handle as unknown as NodeJS.Timeout);
+
+      service.start();
+
+      expect(handle.unref).toHaveBeenCalledTimes(1);
+      setIntervalSpy.mockRestore();
+    });
+
     it('removes expired tickets so they are no longer consumable', () => {
       const ticket = service.issue('user-1');
       jest.advanceTimersByTime(TTL_MS + 1);
