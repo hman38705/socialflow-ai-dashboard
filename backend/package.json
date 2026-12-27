@@ -64,7 +64,7 @@
     "ioredis": "^5.8.1",
     "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.3",
-    "meilisearch": "^0.56.0",
+    "meilisearch": "^0.64.2",
     "morgan": "^1.10.0",
     "opossum": "^9.0.0",
     "pg": "^8.23.1",
