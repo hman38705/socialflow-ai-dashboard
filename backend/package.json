@@ -34,7 +34,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
     "@opentelemetry/instrumentation-express": "^0.69.0",
     "@opentelemetry/instrumentation-http": "^0.222.0",
-    "@opentelemetry/resources": "^2.6.0",
+    "@opentelemetry/resources": "^3.2.0",
     "@opentelemetry/sdk-node": "^0.223.0",
     "@opentelemetry/sdk-trace-base": "^2.6.0",
     "@opentelemetry/semantic-conventions": "^1.43.0",
