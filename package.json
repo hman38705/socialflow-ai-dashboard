@@ -109,7 +109,7 @@
     "jest": "^30.3.0",
     "jest-environment-jsdom": "^30.5.2",
     "jsdom": "^28.1.0",
-    "lint-staged": "^17.6.0",
+    "lint-staged": "^17.7.1",
     "openapi-typescript-codegen": "^0.31.0",
     "postcss": "^8.5.33",
     "prisma": "^7.10.1",
