@@ -49,7 +49,7 @@
     "@types/pg": "^8.23.1",
     "@types/request-ip": "^0.0.41",
     "bcryptjs": "^3.0.3",
-    "bullmq": "^6.7.8",
+    "bullmq": "^6.9.3",
     "commander": "^15.0.0",
     "compression": "^1.8.2",
     "cors": "^2.8.5",
